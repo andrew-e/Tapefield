@@ -66,6 +66,7 @@ struct Wobbleweave : Module {
 	WobbleEngine engine;
 	WobbleSnapshot snapshots[2];
 	std::atomic<int> snapshotIndex{0};
+	std::atomic<uint32_t> snapshotSeq{0};
 
 	float traceStepped[64] = {};
 	float traceSmooth[64] = {};

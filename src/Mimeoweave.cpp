@@ -7,14 +7,37 @@
 
 namespace tapefield {
 
+namespace {
+struct ZoneQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		int z = clamp((int) std::floor(getValue() * 8.f * 0.99999f), 0, 7);
+		float lo = MimeoEngine::zoneLo(z) * 1000.f, hi = MimeoEngine::zoneHi(z) * 1000.f;
+		auto fmt = [](float ms) { return ms >= 1000.f ? string::f("%.2f s", ms / 1000.f) : string::f("%.1f ms", ms); };
+		return string::f("Zone %d (%s - %s)", z, fmt(lo).c_str(), fmt(hi).c_str());
+	}
+};
+
+struct RateQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		if (!module)
+			return ParamQuantity::getDisplayValueString();
+		float zoneV = module->params[Mimeoweave::ZONE_PARAM].getValue();
+		int z = clamp((int) std::floor(zoneV * 8.f * 0.99999f), 0, 7);
+		float lo = MimeoEngine::zoneLo(z), hi = MimeoEngine::zoneHi(z);
+		float d = lo * std::pow(hi / lo, 1.f - clamp(getValue(), 0.f, 1.f)) * 1000.f;
+		return d >= 1000.f ? string::f("%.3f s", d / 1000.f) : string::f("%.1f ms", d);
+	}
+};
+} // namespace
+
 Mimeoweave::Mimeoweave() {
 	config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 	configParam(MIX_PARAM, 0.f, 1.f, 0.5f, "Mix", "%", 0.f, 100.f);
 	configParam(REPEATS_PARAM, 0.f, 1.f, 0.4f, "Repeats", "%", 0.f, 100.f);
 	configParam(HALO_PARAM, 0.f, 1.f, 0.2f, "Smear", "%", 0.f, 100.f);
-	configParam(ZONE_PARAM, 0.f, 1.f, 0.43f, "Zone");
+	configParam<ZoneQuantity>(ZONE_PARAM, 0.f, 1.f, 0.43f, "Zone");
 	configParam(COLOR_PARAM, 0.f, 1.f, 0.8f, "Color", "%", 0.f, 100.f);
-	configParam(RATE_PARAM, 0.f, 1.f, 0.5f, "Rate");
+	configParam<RateQuantity>(RATE_PARAM, 0.f, 1.f, 0.5f, "Rate (repeat time, unclocked)");
 	configButton(HOLD_PARAM, "Hold");
 	configButton(FLIP_PARAM, "Flip");
 	configButton(SKEW_PARAM, "Skew (press) / Ping Pong (hold)");
@@ -54,6 +77,7 @@ Mimeoweave::Mimeoweave() {
 	getParamQuantity(RATE_PARAM)->description = "Repeat rate within the current zone (clockwise = faster). With a Tempo clock it selects 13 clock divisions.";
 
 	getParamQuantity(REPEATS_PARAM)->randomizeEnabled = false;
+	getParamQuantity(MIX_PARAM)->randomizeEnabled = false;
 
 	engine.prepare(48000.f);
 }
@@ -73,9 +97,9 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	if (flipButton && !flipPrev)
 		flip = !flip;
 	flipPrev = flipButton;
-	if (holdGateTrigger.process(inputs[HOLD_INPUT].getVoltage()) && inputs[HOLD_INPUT].isConnected())
+	if (holdGateTrigger.process(inputs[HOLD_INPUT].getVoltage(), 1.f, 2.5f) && inputs[HOLD_INPUT].isConnected())
 		hold = !hold;
-	if (flipGateTrigger.process(inputs[FLIP_INPUT].getVoltage()) && inputs[FLIP_INPUT].isConnected())
+	if (flipGateTrigger.process(inputs[FLIP_INPUT].getVoltage(), 1.f, 2.5f) && inputs[FLIP_INPUT].isConnected())
 		flip = !flip;
 
 	// Skew button: a short press toggles Skew (or leaves Ping Pong); holding
@@ -167,6 +191,7 @@ void Mimeoweave::process(const ProcessArgs& args) {
 }
 
 void Mimeoweave::publishSnapshot() {
+	snapshotSeq.fetch_add(1, std::memory_order_acq_rel);
 	int old = snapshotIndex.load(std::memory_order_relaxed);
 	int next = 1 - old;
 	MimeoSnapshot& s = snapshots[next];
@@ -188,6 +213,7 @@ void Mimeoweave::publishSnapshot() {
 	s.tempo = st.tempo;
 	s.rateHigh = st.rateHigh;
 	snapshotIndex.store(next, std::memory_order_release);
+	snapshotSeq.fetch_add(1, std::memory_order_release);
 }
 
 void Mimeoweave::onSampleRateChange(const SampleRateChangeEvent& e) {

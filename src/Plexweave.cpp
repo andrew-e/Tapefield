@@ -21,8 +21,9 @@ Plexweave::Plexweave() {
 	configParam(SKEW_PARAM, 0.f, 0.5f, 0.25f, "Skew amount", "%", 0.f, 200.f);
 	configButton(SKEW_MODE_PARAM, "Skew mode (off / inverse / tandem)");
 
+	const char* attNames[] = {"Mix", "Link", "Weave", "Size", "Diffuse", "Decay", "Color"};
 	for (int id = ATT_MIX_PARAM; id <= ATT_COLOR_PARAM; ++id)
-		configParam(id, -1.f, 1.f, 0.f, "CV amount");
+		configParam(id, -1.f, 1.f, 0.f, std::string(attNames[id - ATT_MIX_PARAM]) + " CV amount", "%", 0.f, 100.f);
 
 	configInput(AUDIO_L_INPUT, "Audio left / mono");
 	configInput(AUDIO_R_INPUT, "Audio right");
@@ -46,6 +47,8 @@ Plexweave::Plexweave() {
 	configBypass(AUDIO_R_INPUT, AUDIO_R_OUTPUT);
 
 	getParamQuantity(DECAY_PARAM)->randomizeEnabled = false;
+	getParamQuantity(LEVEL_PARAM)->randomizeEnabled = false;
+	getParamQuantity(MIX_PARAM)->randomizeEnabled = false;
 	engine.prepare(48000.f);
 
 	getParamQuantity(SIZE_PARAM)->description = "Room size on the dense side; repeat time on the echo side.";
@@ -132,6 +135,7 @@ void Plexweave::process(const ProcessArgs& args) {
 }
 
 void Plexweave::publishSnapshot() {
+	snapshotSeq.fetch_add(1, std::memory_order_acq_rel);
 	int old = snapshotIndex.load(std::memory_order_relaxed);
 	int next = 1 - old;
 	PlexweaveSnapshot& s = snapshots[next];
@@ -154,6 +158,7 @@ void Plexweave::publishSnapshot() {
 	s.density = st.density;
 	s.send = st.send;
 	snapshotIndex.store(next, std::memory_order_release);
+	snapshotSeq.fetch_add(1, std::memory_order_release);
 }
 
 void Plexweave::onSampleRateChange(const SampleRateChangeEvent& e) {

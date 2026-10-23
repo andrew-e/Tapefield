@@ -81,6 +81,7 @@ struct Plexweave : Module {
 	PlexusEngine engine;
 	PlexweaveSnapshot snapshots[2];
 	std::atomic<int> snapshotIndex{0};
+	std::atomic<uint32_t> snapshotSeq{0};
 	int publishCounter = 0;
 
 	int skewMode = 0;

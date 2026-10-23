@@ -16,6 +16,52 @@ static const float GAIN_STEPS_DB[] = {-3.f, 0.f, 6.f, 12.f};
 static const char* FOLDER_NAMES = "123456789abcdefghijklmnopqrstuvw";
 
 namespace {
+struct VariQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		int mode = 0;
+		if (Reelweave* m = dynamic_cast<Reelweave*>(module))
+			mode = m->options.vsop;
+		float sp = VariSpeedMap::knobToSpeed(getValue(), mode);
+		if (std::fabs(sp) < 1e-4f)
+			return "Stop";
+		float st = 12.f * std::log2(std::fabs(sp));
+		return string::f("%.3fx %s (%+.1f st)", std::fabs(sp), sp < 0.f ? "reverse" : "forward", st);
+	}
+};
+
+struct MorphQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		float x = getValue();
+		float n = MorphMap::density(x);
+		std::string s;
+		if (n < 0.99f)
+			s = string::f("gap (%.0f%%)", (1.f / n - 1.f) * 100.f);
+		else if (n < 1.01f)
+			s = "seamless";
+		else
+			s = string::f("%.1f genes", n);
+		MorphState ms = MorphMap::evaluate(x);
+		if (ms.timeStretch)
+			s += ", stretch with clock";
+		if (ms.panWidth > 0.01f)
+			s += ", panning";
+		if (ms.pitchProb > 0.01f)
+			s += ", pitch";
+		return s;
+	}
+};
+
+struct OrganizeQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		Reelweave* m = dynamic_cast<Reelweave*>(module);
+		if (!m)
+			return ParamQuantity::getDisplayValueString();
+		int count = std::max(1, m->engine.status.spliceCount);
+		int idx = std::min(count - 1, (int) std::floor(getValue() * count));
+		return string::f("Splice %d of %d", idx + 1, count);
+	}
+};
+
 double nowSeconds() {
 	using namespace std::chrono;
 	return duration<double>(steady_clock::now().time_since_epoch()).count();
@@ -29,10 +75,10 @@ Reelweave::Reelweave() {
 
 	configParam(SOS_PARAM, 0.f, 1.f, 1.f, "Sound on sound (live -> reel)", "%", 0.f, 100.f);
 	configParam(GENE_PARAM, 0.f, 1.f, 0.f, "Gene size");
-	configParam(VARI_PARAM, 0.f, 1.f, VariSpeedMap::unityForward(), "Vari-speed");
-	configParam(MORPH_PARAM, 0.f, 1.f, MorphMap::seamless(), "Morph");
+	configParam<VariQuantity>(VARI_PARAM, 0.f, 1.f, VariSpeedMap::unityForward(), "Vari-speed");
+	configParam<MorphQuantity>(MORPH_PARAM, 0.f, 1.f, MorphMap::seamless(), "Morph");
 	configParam(SLIDE_PARAM, 0.f, 1.f, 0.f, "Slide", "%", 0.f, 100.f);
-	configParam(ORGANIZE_PARAM, 0.f, 1.f, 0.f, "Organize");
+	configParam<OrganizeQuantity>(ORGANIZE_PARAM, 0.f, 1.f, 0.f, "Organize");
 	configParam(GENE_ATT_PARAM, -1.f, 1.f, 0.f, "Gene CV amount", "%", 0.f, 100.f);
 	configParam(VARI_ATT_PARAM, -1.f, 1.f, 0.f, "Vari-speed CV amount", "%", 0.f, 100.f);
 	configParam(SLIDE_ATT_PARAM, -1.f, 1.f, 0.f, "Slide CV amount", "%", 0.f, 100.f);
@@ -986,6 +1032,7 @@ void Reelweave::dataFromJson(json_t* rootJ) {
 // ---------------------------------------------------------------- audio
 
 void Reelweave::publishSnapshot(const TapeIO& out) {
+	snapshotSeq.fetch_add(1, std::memory_order_acq_rel);
 	int old = snapshotIndex.load(std::memory_order_relaxed);
 	int next = 1 - old;
 	UiSnapshot& s = snapshots[next];
@@ -1019,6 +1066,7 @@ void Reelweave::publishSnapshot(const TapeIO& out) {
 	s.audioL = out.audioL;
 	s.audioR = out.audioR;
 	snapshotIndex.store(next, std::memory_order_release);
+	snapshotSeq.fetch_add(1, std::memory_order_release);
 }
 
 void Reelweave::process(const ProcessArgs& args) {

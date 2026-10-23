@@ -110,6 +110,7 @@ void Wobbleweave::process(const ProcessArgs& args) {
 }
 
 void Wobbleweave::publishSnapshot() {
+	snapshotSeq.fetch_add(1, std::memory_order_acq_rel);
 	int old = snapshotIndex.load(std::memory_order_relaxed);
 	int next = 1 - old;
 	WobbleSnapshot& s = snapshots[next];
@@ -130,6 +131,7 @@ void Wobbleweave::publishSnapshot() {
 	std::copy(traceSmooth, traceSmooth + 64, s.traceSmooth);
 	std::copy(traceWoggle, traceWoggle + 64, s.traceWoggle);
 	snapshotIndex.store(next, std::memory_order_release);
+	snapshotSeq.fetch_add(1, std::memory_order_release);
 }
 
 void Wobbleweave::onSampleRateChange(const SampleRateChangeEvent& e) {
@@ -156,6 +158,10 @@ json_t* Wobbleweave::dataToJson() {
 	json_object_set_new(root, "detector", json_integer(engine.detector));
 	json_object_set_new(root, "sampleSource", json_integer(engine.sampleSource));
 	json_object_set_new(root, "burstRule", json_integer(engine.burstRule));
+	// The analog state, so a held value survives a reload.
+	json_object_set_new(root, "stepped", json_real(engine.stepped));
+	json_object_set_new(root, "smooth", json_real(engine.s2));
+	json_object_set_new(root, "loop", json_real(engine.vc));
 	return root;
 }
 
@@ -166,6 +172,15 @@ void Wobbleweave::dataFromJson(json_t* root) {
 		engine.sampleSource = clamp((int) json_integer_value(j), 0, 1);
 	if (json_t* j = json_object_get(root, "burstRule"))
 		engine.burstRule = clamp((int) json_integer_value(j), 0, 1);
+	if (json_t* j = json_object_get(root, "stepped"))
+		engine.stepped = clamp((float) json_number_value(j), -10.f, 10.f);
+	if (json_t* j = json_object_get(root, "smooth")) {
+		engine.s2 = clamp((float) json_number_value(j), -10.f, 10.f);
+		engine.s1 = 0.f;
+		engine.smooth = engine.s2;
+	}
+	if (json_t* j = json_object_get(root, "loop"))
+		engine.vc = engine.vloop = clamp((float) json_number_value(j), 0.f, 10.f);
 }
 
 Model* modelWobbleweave = createModel<Wobbleweave, WobbleweaveWidget>("Wobbleweave");

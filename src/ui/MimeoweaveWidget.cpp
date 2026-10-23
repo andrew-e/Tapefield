@@ -73,8 +73,7 @@ struct ZoneWindow : Widget {
 	void draw(const DrawArgs& args) override {
 		MimeoSnapshot s;
 		if (module) {
-			int idx = module->snapshotIndex.load(std::memory_order_acquire);
-			s = module->snapshots[idx];
+			readSnapshot(module, s);
 		}
 		static const NVGcolor zoneColors[8] = {
 			nvgRGB(0x77, 0x55, 0xaa), nvgRGB(0x44, 0x88, 0xdd),

@@ -91,8 +91,7 @@ struct TapeDisplay : Widget {
 	void draw(const DrawArgs& args) override {
 		UiSnapshot s;
 		if (module) {
-			int idx = module->snapshotIndex.load(std::memory_order_acquire);
-			s = module->snapshots[idx];
+			readSnapshot(module, s);
 		}
 
 		NVGcontext* vg = args.vg;
