@@ -22,12 +22,13 @@ struct SpliceMap {
 		selected = 0;
 	}
 
+	/** Replace all markers (imported cues): exact positions, no minimum gap. */
 	void setMarkers(const int* values, int count, int lengthFrames) {
 		markerCount = 0;
 		for (int i = 0; i < count && markerCount < MAX_MARKERS; i++) {
 			int v = values[i];
 			if (v > 0 && v < lengthFrames)
-				addMarker(v, lengthFrames);
+				addMarker(v, lengthFrames, 1);
 		}
 	}
 
@@ -60,15 +61,16 @@ struct SpliceMap {
 		return index;
 	}
 
-	bool addMarker(int pos, int lengthFrames) {
+	/** Insert a marker. minGap 0 = default (ignore markers on top of an existing one). */
+	bool addMarker(int pos, int lengthFrames, int minGap = 0) {
 		if (markerCount >= MAX_MARKERS)
 			return false;
 		if (lengthFrames <= 0)
 			return false;
 		if (pos <= 0 || pos >= lengthFrames)
 			return false;
-		// Ignore markers that are effectively on top of an existing one.
-		int minGap = std::max(1, lengthFrames / 10000);
+		if (minGap <= 0)
+			minGap = std::max(1, lengthFrames / 10000);
 		for (int i = 0; i < markerCount; i++) {
 			if (std::abs(markers[i] - pos) < minGap)
 				return false;

@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "dsp/MorphMap.hpp"
 #include "dsp/TapeEngine.hpp"
+#include "dsp/VariSpeedMap.hpp"
 #include "io/WavReel.hpp"
 
 using namespace tapefield;
@@ -29,8 +31,8 @@ int main(int argc, char** argv) {
 	float seconds = 0.f;
 	float sos = 1.f;
 	float gene = 0.f;
-	float vari = 0.5f + 75.f / 270.f;
-	float morph = 0.25f;
+	float vari = VariSpeedMap::unityForward();
+	float morph = MorphMap::seamless();
 	float slide = 0.f;
 	float organize = 0.f;
 	float organizeEnd = 0.f;
@@ -48,8 +50,8 @@ int main(int argc, char** argv) {
 		if (a == "--seconds") seconds = parseFloat(next(), 0.f);
 		else if (a == "--sos") sos = parseFloat(next(), 1.f);
 		else if (a == "--gene") gene = parseFloat(next(), 0.f);
-		else if (a == "--vari") vari = parseFloat(next(), 0.5f + 75.f / 270.f);
-		else if (a == "--morph") morph = parseFloat(next(), 0.25f);
+		else if (a == "--vari") vari = parseFloat(next(), VariSpeedMap::unityForward());
+		else if (a == "--morph") morph = parseFloat(next(), MorphMap::seamless());
 		else if (a == "--slide") slide = parseFloat(next(), 0.f);
 		else if (a == "--organize") organize = parseFloat(next(), 0.f);
 		else if (a == "--organize-end") { organizeEnd = parseFloat(next(), 0.f); organizeSweep = true; }
@@ -73,7 +75,7 @@ int main(int argc, char** argv) {
 
 	std::string err;
 	WavReelData data;
-	if (!loadWavReel(input, 48000, data, err)) {
+	if (!loadWavReel(input, data, err)) {
 		std::cerr << "Input error: " << err << "\n";
 		return 1;
 	}
@@ -98,6 +100,7 @@ int main(int argc, char** argv) {
 	engine.slide = slide;
 	engine.sos = sos;
 	engine.organize = organize;
+	engine.setHostRate(48000.f);
 	engine.setState(&state);
 
 	float duration = seconds > 0.f ? seconds : (float) state.reel.lengthFrames / 48000.f;
