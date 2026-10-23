@@ -251,6 +251,14 @@ PlexweaveWidget::PlexweaveWidget(Plexweave* module) {
 
 	addInput(createInputCentered<PJ301MPort>(P(22, 122), module, Plexweave::SEND_INPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(58, 122), module, Plexweave::CV_OUTPUT));
+
+	// 18 HP: the control layout is centred in a wider panel than the original 16 HP draft.
+	const float offset = mm2px(5.08f);
+	for (Widget* w : children) {
+		if (w == getPanel() || dynamic_cast<ScrewSilver*>(w))
+			continue;
+		w->box.pos.x += offset;
+	}
 }
 
 void PlexweaveWidget::appendContextMenu(Menu* menu) {
@@ -267,9 +275,6 @@ void PlexweaveWidget::appendContextMenu(Menu* menu) {
 		[=]() { return module->engine.decayLaw; },
 		[=](size_t i) { module->engine.decayLaw = (int) i; }));
 	menu->addChild(createIndexPtrSubmenuItem("CV Out follows", {"Wet signal", "Input"}, &module->cvOutSource));
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Original modeless feedback-network instrument."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
 
 } // namespace tapefield

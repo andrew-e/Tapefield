@@ -259,6 +259,9 @@ json_t* Mimeoweave::dataToJson() {
 }
 
 void Mimeoweave::dataFromJson(json_t* rootJ) {
+	// Before data version 2, Rate ran the other way (clockwise = longer).
+	if (!json_object_get(rootJ, "version"))
+		params[RATE_PARAM].setValue(1.f - clamp(params[RATE_PARAM].getValue(), 0.f, 1.f));
 	json_t* gainJ = json_object_get(rootJ, "inputGainStep");
 	if (gainJ)
 		inputGainStep = std::max(0, std::min(3, (int) json_integer_value(gainJ)));

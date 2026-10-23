@@ -1,7 +1,7 @@
 {
   "slug": "Tapefield",
   "name": "Tapefield",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "license": "GPL-3.0-or-later",
   "brand": "Tapefield",
   "author": "Tapefield",
@@ -18,8 +18,8 @@
     {
       "slug": "Reelweave",
       "name": "Reelweave",
-      "description": "Stereo tape-microsound reel processor with splices, genes, and morphing playback",
-      "keywords": "tape granular sampler looper splice reel microsound varispeed",
+      "description": "Stereo tape and microsound instrument with splices, looping genes, vari-speed, morphing overlap and clocked time-stretch",
+      "keywords": "tape granular sampler looper splice reel microsound varispeed time-stretch",
       "tags": [
         "Sampler",
         "Granular",
@@ -31,42 +31,41 @@
     {
       "slug": "Plexweave",
       "name": "Plexweave",
-      "description": "Stereo modeless plexus network morphing between dense reverb and multi-tap echo",
-      "keywords": "reverb delay stereo plexus feedback network spatial texturizer",
+      "description": "Stereo feedback-network texturizer morphing from dense reverb through clustered echoes to a single repeat",
+      "keywords": "reverb delay echo stereo feedback network spatial texturizer",
       "tags": [
         "Reverb",
         "Delay",
         "Effect",
         "Digital",
-        "Stereo",
         "Envelope follower"
       ]
     },
     {
       "slug": "Wobbleweave",
       "name": "Wobbleweave",
-      "description": "Analog-style random voltage and audio system with stepped, smooth, woggle CV, clock, and burst outputs",
-      "keywords": "random voltage chaos sample hold woggle burst clock audio",
+      "description": "Chaotic random-voltage system with stepped, smooth and wobble CVs, clock and burst gates, and three audio outputs",
+      "keywords": "random chaos sample hold lag pll burst clock noise",
       "tags": [
         "Random",
         "Noise",
-        "Clock",
-        "Utility",
-        "Digital",
-        "Analog-style"
+        "Sample and hold",
+        "Slew limiter",
+        "Clock generator",
+        "Ring modulator",
+        "Oscillator"
       ]
     },
     {
       "slug": "Mimeoweave",
       "name": "Mimeoweave",
-      "description": "Stereo multi-zone color repeater with nested delay zones, morphing color, halo diffusion, hold, flip, and skew",
-      "keywords": "delay echo repeater stereo multi-zone hold flip color halo",
+      "description": "Stereo multi-zone repeater with nested delay zones, morphing color, smear diffusion, hold, flip, skew and tempo sync",
+      "keywords": "delay echo repeater stereo multi-zone hold flip color doppler",
       "tags": [
         "Delay",
         "Effect",
         "Digital",
-        "Stereo",
-        "Loop"
+        "Chorus"
       ]
     }
   ]

@@ -747,8 +747,7 @@ std::vector<std::string> Reelweave::scanFolder(const std::string& dir) {
 }
 
 std::string Reelweave::newFolderReelPath() {
-	// configMutex must be held. NEW takes the first unused name (the hardware
-	// rule is undocumented).
+	// configMutex must be held. NEW takes the first unused name.
 	if (folderPath.empty())
 		return "";
 	for (const char* c = FOLDER_NAMES; *c; ++c) {
@@ -939,6 +938,28 @@ void Reelweave::dataFromJson(json_t* rootJ) {
 		const char* s = j ? json_string_value(j) : nullptr;
 		return s ? std::string(s) : std::string();
 	};
+
+	// Patches and presets from before schema 2 used a different Vari-Speed and
+	// Morph taper. Move their knobs so the landmarks (stop, unity, seamless,
+	// time-stretch threshold) land where they were.
+	if (!json_object_get(rootJ, "schema")) {
+		auto remap = [](float x, const float* from, const float* to, int n) {
+			x = clamp(x, 0.f, 1.f);
+			for (int i = 1; i < n; ++i) {
+				if (x <= from[i]) {
+					float t = (x - from[i - 1]) / std::max(1e-6f, from[i] - from[i - 1]);
+					return to[i - 1] + (to[i] - to[i - 1]) * t;
+				}
+			}
+			return to[n - 1];
+		};
+		const float variFrom[5] = {0.f, 0.5f - 75.f / 270.f, 0.5f, 0.5f + 75.f / 270.f, 1.f};
+		const float variTo[5] = {0.f, VariSpeedMap::unityReverse(), 0.5f, VariSpeedMap::unityForward(), 1.f};
+		const float morphFrom[4] = {0.f, 0.25f, 0.5f, 1.f};
+		const float morphTo[4] = {0.f, MorphMap::seamless(), MorphMap::X(-30.f), 1.f};
+		params[VARI_PARAM].setValue(remap(params[VARI_PARAM].getValue(), variFrom, variTo, 5));
+		params[MORPH_PARAM].setValue(remap(params[MORPH_PARAM].getValue(), morphFrom, morphTo, 4));
+	}
 	if (json_t* j = json_object_get(rootJ, "embedAudio"))
 		embedAudio = json_boolean_value(j);
 	if (json_t* j = json_object_get(rootJ, "inputOnly"))
@@ -949,11 +970,14 @@ void Reelweave::dataFromJson(json_t* rootJ) {
 		seamMs = clamp((int) json_integer_value(j), 1, 50);
 
 	{
+		// Only keys that are present change the configuration (presets carry none).
 		std::lock_guard<std::mutex> lock(configMutex);
-		reelPath = str(json_object_get(rootJ, "reelPath"));
-		folderPath = str(json_object_get(rootJ, "folderPath"));
-		reelPaths.clear();
+		if (json_t* j = json_object_get(rootJ, "reelPath"))
+			reelPath = str(j);
+		if (json_t* j = json_object_get(rootJ, "folderPath"))
+			folderPath = str(j);
 		if (json_t* bankJ = json_object_get(rootJ, "reelBank")) {
+			reelPaths.clear();
 			size_t i;
 			json_t* v;
 			json_array_foreach(bankJ, i, v) {
@@ -961,8 +985,8 @@ void Reelweave::dataFromJson(json_t* rootJ) {
 					reelPaths.push_back(str(v));
 			}
 		}
-		json_t* activeJ = json_object_get(rootJ, "activeReelSlot");
-		activeReelSlot = activeJ ? (int) json_integer_value(activeJ) : 0;
+		if (json_t* activeJ = json_object_get(rootJ, "activeReelSlot"))
+			activeReelSlot = (int) json_integer_value(activeJ);
 		activeReelSlot = clamp(activeReelSlot, -1, std::max(0, (int) reelPaths.size()));
 		updateBankAtomics();
 	}
@@ -990,6 +1014,8 @@ void Reelweave::dataFromJson(json_t* rootJ) {
 	}
 
 	// Splice markers: applied once the reel has loaded (on the worker).
+	if (!json_object_get(rootJ, "markers") && !json_object_get(rootJ, "length"))
+		return; // nothing about the reel itself (e.g. a preset)
 	savedMarkers.clear();
 	double scale = 1.0;
 	if (json_t* rateJ = json_object_get(rootJ, "sampleRate")) {

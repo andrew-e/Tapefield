@@ -202,9 +202,6 @@ void WobbleweaveWidget::appendContextMenu(Menu* menu) {
 	menu->addChild(createMenuItem("Reseed randomness", "", [=]() {
 		module->reseedRequest.store(true);
 	}));
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Original analog-style random instrument."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
 
 } // namespace tapefield

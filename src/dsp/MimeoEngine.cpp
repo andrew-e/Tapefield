@@ -19,7 +19,7 @@ const float TEMPO_DIV[13] = {
 };
 
 // Color breakpoints (knob position -> character). Starting points to fit
-// against impulse responses; see docs/Mimeoweave-Calibration.md.
+// against impulse responses; see dev/calibration.md.
 constexpr int kColorPoints = 6;
 const float C_POS[kColorPoints] = {0.f, 0.2f, 0.45f, 0.65f, 0.8f, 1.f};
 const float C_LP[kColorPoints] = {700.f, 2800.f, 3500.f, 7000.f, 20000.f, 20000.f};

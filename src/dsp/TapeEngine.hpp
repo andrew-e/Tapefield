@@ -25,7 +25,7 @@ struct ReelState {
 	std::atomic<uint32_t> seq{0};
 };
 
-/** The hardware-style options file, all 0 = classic. */
+/** Alternate behaviours (options file codes), all 0 = classic. */
 struct TapeOptions {
 	int vsop = 0; // 0 classic, 1 bidirectional with 1 V/oct CV, 2 forward-only 1 V/oct
 	int inop = 0; // 1 = record input only (no sound-on-sound mix into the reel)

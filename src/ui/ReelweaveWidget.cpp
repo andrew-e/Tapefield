@@ -451,10 +451,6 @@ void ReelweaveWidget::appendContextMenu(Menu* menu) {
 		}));
 		sub->addChild(createBoolPtrMenuItem("After a split, keep playing the left part", "", &o->splitStaysLeft));
 	}));
-
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Independent tape/microsound instrument."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
 
 } // namespace tapefield

@@ -1,50 +1,68 @@
 # Wobbleweave
 
+Wobbleweave is a chaotic random-voltage and audio system. A clock, a sample-and-hold, a two-pole lag, two oscillators, a phase-locked loop and a gate generator all feed each other, so its eight outputs are related rather than independent.
 
-The module is a complete system: clock, sample-and-hold, two lag/PLL stages, two audio oscillators, and a random gate burst generator. Everything interacts.
+## How it works
 
-## Sections
+```text
+Speed knob + Speed CV ──> clock control ──> internal clock ──> Int Clk out
+                               │                 │
+                               │                 └─> S&H clock (unless Ext Clk is patched)
+                               └─> Smooth lag cutoff
 
-### Audio
+Wobble oscillator ──(sampled)──> S&H <── S&H In (or the S&H's own output)
+                                  │         Spread sets the mix
+                                  ├─> Stepped
+                                  └─> lag ──> Smooth ──> Smooth oscillator
+                                                          │
+                       Wobble oscillator <── phase-locked ┘
+                       its loop voltage ──> Wobble CV
+```
 
-- **Smooth VCO** — Sharktooth-style audio-rate waveform. Frequency follows Ego/Id, Speed/Chaos, Influence, and the Ego input.
-- **Ring Mod** — digital pulse ring-mod product of the Smooth and Woggle VCOs, with Influence audio added.
-- **Woggle VCO** — square-wave audio-rate oscillator controlled by the Woggle state and related parameters.
-
-### CV
-
-- **Stepped** — sample-and-hold output. A new value appears on each S&H clock. 0–10 V.
-- **Smooth** — Stepped through a lag/slew processor. 0–10 V.
-- **Woggle CV** — a damped loop that chases Smooth/Stepped and overshoots at transitions. 0–10 V.
-
-### Clock
-
-- **Burst** — random gate output, clocked by the master clock and steered by the CV state.
-- **Clock** — internal master clock. It continues independently of External Clock.
+- **Stepped** is the sample-and-hold output. The S&H samples the Wobble oscillator, so the "random" source is itself chaotic and depends on everything else in the module.
+- **Smooth** is Stepped through a two-pole low-pass. Its cutoff follows the same clock control as the internal clock, so fast clocks give fast lag.
+- **Wobble CV** is the control voltage of a phase-locked loop that keeps the Wobble oscillator chasing the Smooth oscillator. Every Stepped edge knocks the loop out of lock, so the CV rings and overshoots before settling.
+- Each instance has its own random seed, so two copies never play the same sequence. **Reseed randomness** in the context menu picks a new one.
 
 ## Controls
 
-- **Ego/Id** — with nothing patched at Ego, sets the range of probable S&H values. With Ego patched, crossfades between the external signal and the internal noise field. Counterclockwise is external/narrow; clockwise is internal/full.
-- **Ego input** — external CV or audio injected into the sample-and-hold.
-- **Influence** — CV/audio input that modulates the audio VCOs, feeds the ring modulator, and level-shifts the Woggle CV. With Ego external and Ego/Id low, audio at Influence produces a rough pitch-to-CV response.
-- **Woggle** — damping/lock time of the Woggle loop. Counterclockwise is fast and chirpy; clockwise is slow and smooth.
-- **Speed CV** — unipolar CV for the internal clock and Smooth lag. Normalled to +8 V.
-- **Speed CV amount** — unipolar attenuator for the Speed CV input.
-- **Speed/Chaos** — sets the internal clock rate and Smooth CV lag time. Counterclockwise is slow and smooth; clockwise is fast and jittery.
-- **External Clock** — clocks the S&H independently of the master clock.
-- **Disturb** — press to take a sample; hold to freeze the S&H and Burst. The master clock keeps running.
+- **Spread** sets how far each new sample can jump from the last. Fully clockwise, each sample is taken from the internal source over the whole 0–10 V range. Counterclockwise, the new sample is pulled towards the previous one, so values cluster and drift. With **S&H In** patched, Spread instead crossfades between the external signal (counterclockwise) and the internal source (clockwise).
+- **Wobble** sets the loop time of the phase-locked loop, from about 20 ms to 1 s. Counterclockwise is fast, chirpy and ringing. Clockwise is slow and heavily damped, so Wobble CV lags behind Smooth.
+- **Speed** sets the internal clock from about one pulse a minute to about 40 Hz. It also sets the lag time of Smooth.
+- **Speed CV** and **AMT** add to Speed. The input is unipolar (0–8 V) and is normalled to +8 V, so with nothing patched AMT alone can push the clock up to about 200 Hz.
+- **Sample** button: press to take a sample at once; keep it held to freeze the S&H and Burst. The internal clock keeps running.
 
-## Ranges
+## Inputs
 
-- Internal clock: roughly one pulse per 75 seconds to about 200 Hz with Speed CV.
-- CV outputs: 0–10 V.
-- Audio outputs: 10 Vpp.
-- External clock: rising edges above about 1 V.
-- Ego/Influence: 0–10 V, audio allowed.
+- **S&H In** — external signal for the S&H (±10 V, audio allowed).
+- **Steer** — CV or audio (±10 V). It shifts the Smooth oscillator's pitch and nudges Wobble CV up or down. Its zero crossings also enter the phase detector and the ring modulator, so audio at Steer drags the loop around and roughens Ring.
+- **Speed CV** — see above.
+- **Ext Clk** — clocks the S&H only. Rising edges above 1 V count, with hysteresis down to 0.4 V. The internal clock and Burst are unaffected.
+
+## Outputs
+
+| Output | Range | What it is |
+|---|---|---|
+| Stepped | 0–10 V | Sample-and-hold |
+| Smooth | 0–10 V | Lagged Stepped |
+| Wobble CV | 0–10 V | Loop voltage of the phase-locked oscillator |
+| Burst | 0/10 V | Gate trains synced to the internal clock |
+| Int Clk | 0/10 V | Internal clock, 50 % duty |
+| Smooth (audio) | ±5 V | Asymmetric ramp from the Smooth oscillator |
+| Wobble (audio) | ±5 V | Square from the phase-locked oscillator |
+| Ring | ±5 V | XOR of both squares and the Steer comparator |
+
+The audio outputs are band-limited on every hard edge.
+
+## Context menu
+
+- **Wobble loop detector** — *Phase-frequency* (default) always relocks. *XOR* is wilder and can stall at extreme settings; moving a control or pressing Sample wakes it.
+- **S&H internal source** — sample the Wobble oscillator (default) or the Smooth oscillator.
+- **Burst rule** — *Wobble above Smooth* opens the gate train while Wobble CV is above Smooth. *Random runs* starts and ends runs at random, with longer runs at higher Stepped voltages.
+- **Reseed randomness**.
 
 ## Notes
 
-- Stepped is the source; Smooth is lagged Stepped; Woggle is a damped PLL-like chase of Smooth/Stepped. They are correlated, not independent random sources.
-- Slow clock rates expose S&H droop. Fast rates turn the CV/gate outputs into noisy audio-rate signals.
-- At extreme settings the system can lock up; changing a control or pressing Disturb wakes it.
-- The display shows Stepped (yellow), Smooth (teal), and Woggle (orange), plus clock rate, sample/hold state, and burst activity.
+- Slow clocks expose a slight hold leak of a few millivolts per second, including while frozen.
+- At fast clock rates every CV output turns into a noisy audio-rate signal.
+- The panel LEDs show the S&H clock, the internal clock, Burst and the Stepped level. The display traces Stepped (yellow), Smooth (teal) and Wobble CV (orange).

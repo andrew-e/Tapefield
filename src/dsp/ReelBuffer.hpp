@@ -8,8 +8,8 @@
 namespace tapefield {
 
 /**
- * Fixed-capacity stereo tape buffer. The reel always runs at 48 kHz
- * (like the hardware it is modelled on), whatever Rack's engine rate is, so
+ * Fixed-capacity stereo tape buffer. The reel always runs at 48 kHz,
+ * whatever Rack's engine rate is, so
  * saving and loading are bit-exact and a sample-rate change never resamples
  * the reel. All storage is allocated off the audio thread.
  */

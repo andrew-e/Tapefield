@@ -178,6 +178,14 @@ MimeoweaveWidget::MimeoweaveWidget(Mimeoweave* module) {
 	addInput(createInputCentered<PJ301MPort>(P(34, 113), module, Mimeoweave::FLIP_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(47, 113), module, Mimeoweave::TEMPO_INPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(60, 113), module, Mimeoweave::RATE_OUTPUT));
+
+	// 18 HP: the control layout is centred in a wider panel than the original 16 HP draft.
+	const float offset = mm2px(5.08f);
+	for (Widget* w : children) {
+		if (w == getPanel() || dynamic_cast<ScrewSilver*>(w))
+			continue;
+		w->box.pos.x += offset;
+	}
 }
 
 void MimeoweaveWidget::appendContextMenu(Menu* menu) {
@@ -204,9 +212,6 @@ void MimeoweaveWidget::appendContextMenu(Menu* menu) {
 	menu->addChild(createIndexSubmenuItem("Zone/tempo crossfade", {"5 ms", "20 ms", "50 ms"},
 		[=]() { float ms = module->engine.crossfadeSeconds * 1000.f; return ms < 10.f ? 0 : (ms < 35.f ? 1 : 2); },
 		[=](size_t i) { const float v[] = {0.005f, 0.02f, 0.05f}; module->engine.crossfadeSeconds = v[i]; }));
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Original behavioral multi-zone repeater."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
 
 } // namespace tapefield

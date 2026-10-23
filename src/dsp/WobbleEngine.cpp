@@ -8,7 +8,7 @@ namespace {
 constexpr float PI = 3.14159265358979323846f;
 
 // Calibration constants. These are starting points derived from the circuit
-// topology and component data; see docs/Wobbleweave-Calibration.md.
+// topology and component data; see dev/calibration.md.
 constexpr float kKnobCurrentRange = 2400.f; // knob spans 1..2400 -> 1/60 Hz .. 40 Hz
 constexpr float kCvCurrent = 9600.f;        // +8 V x full amount adds 160 Hz
 constexpr float kVactrolOn = 0.0025f;       // s, LED-current rise
