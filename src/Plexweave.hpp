@@ -26,6 +26,7 @@ struct PlexweaveSnapshot {
 	float wetL = 0.f;
 	float wetR = 0.f;
 	int activePaths = 8;
+	float density = 1.f;
 	bool send = true;
 };
 
@@ -83,7 +84,10 @@ struct Plexweave : Module {
 	int publishCounter = 0;
 
 	int skewMode = 0;
+	int cvOutSource = 0; // 0 = wet signal, 1 = input
 	dsp::SchmittTrigger skewTrigger;
+	dsp::SchmittTrigger sendTrigger;
+	bool sendState = true;
 
 	Plexweave();
 	void process(const ProcessArgs& args) override;

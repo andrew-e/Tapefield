@@ -25,7 +25,7 @@ struct PanelLabels : Widget {
 		nvgText(args.vg, mm2px(6.f), mm2px(8.2f), "PLEXWEAVE", NULL);
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xa8, 0xa8));
 		nvgFontSize(args.vg, mm2px(2.1f));
-		nvgText(args.vg, mm2px(6.f), mm2px(12.0f), "STEREO PLEXUS TEXTURIZER", NULL);
+		nvgText(args.vg, mm2px(6.f), mm2px(12.0f), "STEREO NETWORK TEXTURIZER", NULL);
 
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgFillColor(args.vg, nvgRGB(0xb8, 0xc9, 0xc9));
@@ -40,16 +40,16 @@ struct PanelLabels : Widget {
 
 		nvgFillColor(args.vg, nvgRGB(0xd8, 0xa5, 0x72));
 		nvgFontSize(args.vg, mm2px(2.7f));
-		nvgText(args.vg, mm2px(13.f), mm2px(49.0f), "PLEXUS", NULL);
+		nvgText(args.vg, mm2px(13.f), mm2px(49.0f), "WEAVE", NULL);
 		nvgText(args.vg, mm2px(40.f), mm2px(41.8f), "SIZE", NULL);
 		nvgText(args.vg, mm2px(67.f), mm2px(49.0f), "DECAY", NULL);
 		nvgText(args.vg, mm2px(13.f), mm2px(69.0f), "DIFFUSE", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(69.0f), "COUPLE", NULL);
+		nvgText(args.vg, mm2px(40.f), mm2px(69.0f), "LINK", NULL);
 		nvgText(args.vg, mm2px(67.f), mm2px(69.0f), "COLOR", NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xa8, 0xa8));
 		nvgFontSize(args.vg, mm2px(2.05f));
-		const char* attLabels[] = {"MIX", "CPL", "PLX", "SIZE", "DIF", "DEC", "COL"};
+		const char* attLabels[] = {"MIX", "LNK", "WVE", "SIZE", "DIF", "DEC", "COL"};
 		float attX[] = {8, 18, 28, 38, 48, 58, 68};
 		for (int i = 0; i < 7; ++i)
 			nvgText(args.vg, mm2px(attX[i]), mm2px(106.7f), attLabels[i], NULL);
@@ -101,13 +101,13 @@ struct PlexusDisplay : Widget {
 		float cell = mm2px(2.55f);
 		float gx = pad + mm2px(1.2f);
 		float gy = pad + mm2px(4.2f);
-		float density = 1.f - s.plexus;
+		float density = s.density;
 		int active = std::max(1, std::min(8, s.activePaths));
 
 		nvgFontSize(vg, mm2px(1.7f));
 		nvgFillColor(vg, nvgRGB(0xb8, 0xc9, 0xc9));
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-		nvgText(vg, pad, pad, "PLEXUS FIELD", NULL);
+		nvgText(vg, pad, pad, "NETWORK", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 		std::string sizeText = s.sizeMs >= 100.f ? string::f("%.0f ms", s.sizeMs) : string::f("%.1f ms", s.sizeMs);
 		nvgText(vg, w - pad, pad, sizeText.c_str(), NULL);
@@ -136,7 +136,7 @@ struct PlexusDisplay : Widget {
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, x0, y0);
 			nvgLineTo(vg, x1, y1);
-			nvgStrokeColor(vg, nvgRGBA(0xd8, 0xa5, 0x72, (unsigned char) (60 + 170 * s.plexus)));
+			nvgStrokeColor(vg, nvgRGBA(0xd8, 0xa5, 0x72, (unsigned char) (60 + 170 * (1.f - density))));
 			nvgStrokeWidth(vg, mm2px(0.45f));
 			nvgStroke(vg);
 		}
@@ -144,7 +144,7 @@ struct PlexusDisplay : Widget {
 			for (int j = 0; j < active; ++j) {
 				if (i == j || (j == (i + 1) % active))
 					continue;
-				float a = (1.f - s.plexus) * 0.20f;
+				float a = density * 0.20f;
 				if (a < 0.02f)
 					continue;
 				nvgBeginPath(vg);
@@ -186,7 +186,7 @@ struct PlexusDisplay : Widget {
 
 		nvgFontSize(vg, mm2px(1.5f));
 		nvgFillColor(vg, nvgRGB(0x8f, 0xa8, 0xa8));
-		nvgText(vg, rx, h - pad - mm2px(1.5f), s.plexus < 0.5f ? "DENSE" : "ECHO", NULL);
+		nvgText(vg, rx, h - pad - mm2px(1.5f), density > 0.5f ? "DENSE" : "ECHO", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 		nvgText(vg, w - pad, h - pad - mm2px(1.5f), s.send ? "SEND OPEN" : "SEND CLOSED", NULL);
 	}
@@ -255,21 +255,20 @@ PlexweaveWidget::PlexweaveWidget(Plexweave* module) {
 }
 
 void PlexweaveWidget::appendContextMenu(Menu* menu) {
+	Plexweave* module = dynamic_cast<Plexweave*>(this->module);
 	if (!module)
 		return;
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Plexus"));
-	menu->addChild(createMenuItem("Clear skew", "", [=]() {
-		module->skewMode = 0;
-	}));
-	menu->addChild(createMenuItem("Inverse skew", "", [=]() {
-		module->skewMode = 1;
-	}));
-	menu->addChild(createMenuItem("Tandem skew", "", [=]() {
-		module->skewMode = 2;
-	}));
+	menu->addChild(createMenuLabel("Network"));
+	menu->addChild(createIndexPtrSubmenuItem("Skew mode", {"Off", "Inverse", "Tandem"}, &module->skewMode));
+	menu->addChild(createIndexSubmenuItem("Weave knob direction", {"Dense -> echoes (clockwise)", "Echoes -> dense (clockwise)"},
+		[=]() { return module->engine.echoAtClockwise ? 0 : 1; },
+		[=](size_t i) { module->engine.echoAtClockwise = (i == 0); }));
+	menu->addChild(createIndexSubmenuItem("Decay law", {"Feedback per cycle (repeats constant)", "Fixed decay time"},
+		[=]() { return module->engine.decayLaw; },
+		[=](size_t i) { module->engine.decayLaw = (int) i; }));
+	menu->addChild(createIndexPtrSubmenuItem("CV Out follows", {"Wet signal", "Input"}, &module->cvOutSource));
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("About"));
 	menu->addChild(createMenuLabel("Original modeless feedback-network instrument."));
 	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
