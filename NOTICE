@@ -1,0 +1,14 @@
+Tapefield / Reelweave
+
+Reelweave is an independent tape and microsound instrument for VCV Rack.
+
+The design is an original interpretation of publicly documented tape and
+microsound techniques. No manufacturer firmware, panel artwork, or
+proprietary source code is included.
+
+The panel uses graphics from the VCV Rack Component Library:
+Copyright (c) VCV, licensed CC BY-NC 4.0.
+https://github.com/VCVRack/Rack/blob/v2/LICENSE.md
+
+The reference manual and firmware downloaded during development are kept
+outside this repository and are not redistributed.

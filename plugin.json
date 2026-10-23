@@ -1,0 +1,73 @@
+{
+  "slug": "Tapefield",
+  "name": "Tapefield",
+  "version": "2.3.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "Tapefield",
+  "author": "Tapefield",
+  "description": "Tape, microsound, spatial, and random-voltage instruments for VCV Rack.",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "minRackVersion": "2.4.0",
+  "modules": [
+    {
+      "slug": "Reelweave",
+      "name": "Reelweave",
+      "description": "Stereo tape-microsound reel processor with splices, genes, and morphing playback",
+      "keywords": "tape granular sampler looper splice reel microsound varispeed",
+      "tags": [
+        "Sampler",
+        "Granular",
+        "Recording",
+        "Digital",
+        "Envelope follower"
+      ]
+    },
+    {
+      "slug": "Plexweave",
+      "name": "Plexweave",
+      "description": "Stereo modeless plexus network morphing between dense reverb and multi-tap echo",
+      "keywords": "reverb delay stereo plexus feedback network spatial texturizer",
+      "tags": [
+        "Reverb",
+        "Delay",
+        "Effect",
+        "Digital",
+        "Stereo",
+        "Envelope follower"
+      ]
+    },
+    {
+      "slug": "Wobbleweave",
+      "name": "Wobbleweave",
+      "description": "Analog-style random voltage and audio system with stepped, smooth, woggle CV, clock, and burst outputs",
+      "keywords": "random voltage chaos sample hold woggle burst clock audio",
+      "tags": [
+        "Random",
+        "Noise",
+        "Clock",
+        "Utility",
+        "Digital",
+        "Analog-style"
+      ]
+    },
+    {
+      "slug": "Mimeoweave",
+      "name": "Mimeoweave",
+      "description": "Stereo multi-zone color repeater with nested delay zones, morphing color, halo diffusion, hold, flip, and skew",
+      "keywords": "delay echo repeater stereo multi-zone hold flip color halo",
+      "tags": [
+        "Delay",
+        "Effect",
+        "Digital",
+        "Stereo",
+        "Loop"
+      ]
+    }
+  ]
+}

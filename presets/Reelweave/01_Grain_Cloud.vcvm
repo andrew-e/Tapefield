@@ -1,0 +1,17 @@
+{
+  "plugin": "Tapefield",
+  "version": "2.0.0",
+  "model": "Reelweave",
+  "params": [
+    {"id": 0, "value": 1.0},
+    {"id": 1, "value": 0.82},
+    {"id": 2, "value": 0.7777778},
+    {"id": 3, "value": 0.86},
+    {"id": 4, "value": 0.18},
+    {"id": 5, "value": 0.0},
+    {"id": 6, "value": 0.0},
+    {"id": 7, "value": 0.0},
+    {"id": 8, "value": 0.0}
+  ],
+  "data": {}
+}

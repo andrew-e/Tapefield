@@ -1,0 +1,121 @@
+{
+  "version": "2.6.4",
+  "zoom": 0.75,
+  "gridOffset": [
+    0.0,
+    0.0
+  ],
+  "modules": [
+    {
+      "id": 1,
+      "plugin": "Tapefield",
+      "model": "Mimeoweave",
+      "version": "2.3.0",
+      "pos": [
+        0,
+        0
+      ],
+      "params": [],
+      "data": {}
+    },
+    {
+      "id": 2,
+      "plugin": "Fundamental",
+      "model": "VCO",
+      "version": "2.6.4",
+      "pos": [
+        16,
+        0
+      ],
+      "params": []
+    },
+    {
+      "id": 3,
+      "plugin": "Fundamental",
+      "model": "LFO",
+      "version": "2.6.4",
+      "pos": [
+        25,
+        0
+      ],
+      "params": [
+        {
+          "id": 2,
+          "value": -2.0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "plugin": "Core",
+      "model": "AudioInterface2",
+      "version": "2.6.4",
+      "pos": [
+        34,
+        0
+      ],
+      "params": []
+    },
+    {
+      "id": 5,
+      "plugin": "Fundamental",
+      "model": "Scope",
+      "version": "2.6.4",
+      "pos": [
+        39,
+        0
+      ],
+      "params": []
+    }
+  ],
+  "cables": [
+    {
+      "id": 1,
+      "outputModuleId": 2,
+      "outputId": 0,
+      "inputModuleId": 1,
+      "inputId": 0,
+      "color": "#f3374b"
+    },
+    {
+      "id": 2,
+      "outputModuleId": 1,
+      "outputId": 0,
+      "inputModuleId": 4,
+      "inputId": 0,
+      "color": "#00b56e"
+    },
+    {
+      "id": 3,
+      "outputModuleId": 1,
+      "outputId": 1,
+      "inputModuleId": 4,
+      "inputId": 1,
+      "color": "#3695ef"
+    },
+    {
+      "id": 4,
+      "outputModuleId": 1,
+      "outputId": 0,
+      "inputModuleId": 5,
+      "inputId": 0,
+      "color": "#f3374b"
+    },
+    {
+      "id": 5,
+      "outputModuleId": 1,
+      "outputId": 1,
+      "inputModuleId": 5,
+      "inputId": 1,
+      "color": "#ffb437"
+    },
+    {
+      "id": 6,
+      "outputModuleId": 3,
+      "outputId": 1,
+      "inputModuleId": 1,
+      "inputId": 7,
+      "color": "#8b4ade"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "plugin": "Tapefield",
+  "version": "2.2.0",
+  "model": "Wobbleweave",
+  "params": [
+    {
+      "id": 0,
+      "value": 0.7
+    },
+    {
+      "id": 1,
+      "value": 0.0
+    },
+    {
+      "id": 2,
+      "value": 0.55
+    },
+    {
+      "id": 3,
+      "value": 0.0
+    },
+    {
+      "id": 4,
+      "value": 0.0
+    }
+  ],
+  "data": {}
+}

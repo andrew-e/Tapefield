@@ -1,0 +1,30 @@
+# Ignore all dotfiles except git dotfiles
+.*
+!.git*
+!.github
+
+# SDK and local reference material
+/.rack-sdk
+/Rack-SDK*
+/rack-sdk.zip
+/reference
+
+# Binaries and build targets
+*.a
+*.so
+*.dylib
+*.dll
+/build
+/tests/build-tests
+/tests/build-plexus-tests
+/tests/build-wobble-tests
+/tests/build-mimeo-tests
+/tools/render_reelweave
+/tools/render_plexweave
+/dep
+/dist
+
+# Editor and OS files
+.DS_Store
+/tests/*.dSYM
+/plugin.dylib

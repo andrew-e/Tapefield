@@ -1,0 +1,63 @@
+{
+  "plugin": "Tapefield",
+  "version": "2.3.0",
+  "model": "Mimeoweave",
+  "params": [
+    {
+      "id": 0,
+      "value": 0.5
+    },
+    {
+      "id": 1,
+      "value": 0.2
+    },
+    {
+      "id": 2,
+      "value": 0.1
+    },
+    {
+      "id": 3,
+      "value": 0.2
+    },
+    {
+      "id": 4,
+      "value": 0.65
+    },
+    {
+      "id": 5,
+      "value": 0.5
+    },
+    {
+      "id": 6,
+      "value": 0
+    },
+    {
+      "id": 7,
+      "value": 0
+    },
+    {
+      "id": 8,
+      "value": 0
+    },
+    {
+      "id": 9,
+      "value": 0
+    },
+    {
+      "id": 10,
+      "value": 0
+    },
+    {
+      "id": 11,
+      "value": 0
+    }
+  ],
+  "data": {
+    "inputGainStep": 1,
+    "hold": false,
+    "flip": false,
+    "skew": true,
+    "pingPong": false,
+    "swap": false
+  }
+}

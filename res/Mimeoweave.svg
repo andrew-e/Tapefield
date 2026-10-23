@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="380" viewBox="0 0 240 380">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101a22"/>
+      <stop offset="0.55" stop-color="#091117"/>
+      <stop offset="1" stop-color="#050a0e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.3" r="0.65">
+      <stop offset="0" stop-color="#7d5a38" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#050a0e" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.45" fill="#2a4c52" opacity="0.3"/>
+    </pattern>
+  </defs>
+  <rect width="240" height="380" fill="url(#bg)"/>
+  <rect width="240" height="380" fill="url(#glow)"/>
+  <rect width="240" height="380" fill="url(#dots)" opacity="0.4"/>
+  <rect x="2" y="2" width="236" height="376" rx="4" fill="none" stroke="#b87945" stroke-width="1.2" opacity="0.85"/>
+  <rect x="6" y="6" width="228" height="368" rx="2" fill="none" stroke="#2c565b" stroke-width="0.7"/>
+
+  <!-- repeating copy / nested windows -->
+  <g opacity="0.33" fill="none" stroke="#4b7a7b" stroke-width="0.7">
+    <rect x="18" y="58" width="18" height="12" rx="2"/>
+    <rect x="12" y="52" width="30" height="24" rx="3"/>
+    <rect x="6" y="46" width="42" height="36" rx="4"/>
+    <path d="M12 118 H228" stroke="#b87945" stroke-width="0.7" opacity="0.5"/>
+    <path d="M12 128 H228" stroke="#2c565b" stroke-width="0.7" opacity="0.5"/>
+    <path d="M12 330 H228" stroke="#b87945" stroke-width="0.7" opacity="0.5"/>
+    <path d="M12 340 H228" stroke="#2c565b" stroke-width="0.7" stroke-dasharray="2 5" opacity="0.7"/>
+    <path d="M12 350 H228" stroke="#2c565b" stroke-width="0.7" stroke-dasharray="2 5" opacity="0.7"/>
+  </g>
+
+  <!-- echo arcs -->
+  <g opacity="0.38" fill="none" stroke="#b87945">
+    <path d="M14 220 C50 200, 80 240, 118 220 S180 200, 228 220" stroke-width="0.7"/>
+    <path d="M14 230 C50 210, 80 250, 118 230 S180 210, 228 230" stroke-width="0.7"/>
+    <path d="M14 240 C50 220, 80 260, 118 240 S180 220, 228 240" stroke-width="0.7"/>
+  </g>
+
+  <!-- halo diffusion rings -->
+  <g opacity="0.3" fill="none" stroke="#4bc8b8">
+    <circle cx="204" cy="96" r="13"/>
+    <circle cx="204" cy="96" r="20" stroke-dasharray="2 4"/>
+    <circle cx="204" cy="96" r="27" stroke-dasharray="1 6"/>
+  </g>
+</svg>
