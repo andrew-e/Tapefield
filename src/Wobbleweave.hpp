@@ -59,6 +59,7 @@ struct Wobbleweave : Module {
 		SYSTEM_CLOCK_LIGHT,
 		INTERNAL_CLOCK_LIGHT,
 		BURST_LIGHT,
+		STEPPED_LIGHT,
 		NUM_LIGHTS
 	};
 
@@ -72,11 +73,15 @@ struct Wobbleweave : Module {
 	int traceWrite = 0;
 	int traceCounter = 0;
 	int publishCounter = 0;
+	int lightCounter = 0;
+	std::atomic<bool> reseedRequest{false};
 
 	Wobbleweave();
 	void process(const ProcessArgs& args) override;
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
+	json_t* dataToJson() override;
+	void dataFromJson(json_t* root) override;
 	void publishSnapshot();
 };
 
