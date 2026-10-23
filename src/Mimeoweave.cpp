@@ -9,49 +9,51 @@ namespace tapefield {
 
 Mimeoweave::Mimeoweave() {
 	config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
-	configParam(MIX_PARAM, 0.f, 1.f, 0.5f, "Mix");
-	configParam(REPEATS_PARAM, 0.f, 1.f, 0.4f, "Repeats");
-	configParam(HALO_PARAM, 0.f, 1.f, 0.2f, "Halo");
+	configParam(MIX_PARAM, 0.f, 1.f, 0.5f, "Mix", "%", 0.f, 100.f);
+	configParam(REPEATS_PARAM, 0.f, 1.f, 0.4f, "Repeats", "%", 0.f, 100.f);
+	configParam(HALO_PARAM, 0.f, 1.f, 0.2f, "Smear", "%", 0.f, 100.f);
 	configParam(ZONE_PARAM, 0.f, 1.f, 0.43f, "Zone");
-	configParam(COLOR_PARAM, 0.f, 1.f, 0.75f, "Color");
+	configParam(COLOR_PARAM, 0.f, 1.f, 0.8f, "Color", "%", 0.f, 100.f);
 	configParam(RATE_PARAM, 0.f, 1.f, 0.5f, "Rate");
 	configButton(HOLD_PARAM, "Hold");
 	configButton(FLIP_PARAM, "Flip");
-	configButton(SKEW_PARAM, "Skew / Ping Pong / Swap");
+	configButton(SKEW_PARAM, "Skew (press) / Ping Pong (hold)");
 	configParam(ATT_ZONE_PARAM, -1.f, 1.f, 0.f, "Zone CV amount");
 	configParam(ATT_COLOR_PARAM, -1.f, 1.f, 0.f, "Color CV amount");
 	configParam(ATT_RATE_PARAM, -1.f, 1.f, 0.f, "Rate CV amount");
 
 	configInput(AUDIO_L_INPUT, "Audio left / mono");
 	configInput(AUDIO_R_INPUT, "Audio right");
-	configInput(MIX_CV_INPUT, "Mix CV");
-	configInput(REPEATS_CV_INPUT, "Repeats CV");
-	configInput(HALO_CV_INPUT, "Halo CV");
-	configInput(ZONE_CV_INPUT, "Zone CV");
-	configInput(COLOR_CV_INPUT, "Color CV");
-	configInput(RATE_CV_INPUT, "Rate CV");
-	configInput(MICRO_RATE_INPUT, "microRate");
+	configInput(MIX_CV_INPUT, "Mix CV (0-8 V)");
+	configInput(REPEATS_CV_INPUT, "Repeats CV (0-5 V)");
+	configInput(HALO_CV_INPUT, "Smear CV (0-5 V)");
+	configInput(ZONE_CV_INPUT, "Zone CV (0-5 V)");
+	configInput(COLOR_CV_INPUT, "Color CV (0-5 V)");
+	configInput(RATE_CV_INPUT, "Rate CV (0-5 V)");
+	configInput(MICRO_RATE_INPUT, "Doppler CV (+-3 V, unattenuated)");
 	configInput(HOLD_INPUT, "Hold gate");
 	configInput(FLIP_INPUT, "Flip gate");
 	configInput(TEMPO_INPUT, "Tempo clock");
 
 	configOutput(AUDIO_L_OUTPUT, "Audio left");
 	configOutput(AUDIO_R_OUTPUT, "Audio right");
-	configOutput(RATE_OUTPUT, "Rate pulse");
+	configOutput(RATE_OUTPUT, "Repeat-rate trigger");
 
 	configLight(HOLD_LIGHT, "Hold");
 	configLight(FLIP_LIGHT, "Flip");
-	configLight(SKEW_LIGHT, "Skew / Ping Pong / Swap");
+	configLight(SKEW_LIGHT, "Skew / Ping Pong");
 
 	configBypass(AUDIO_L_INPUT, AUDIO_L_OUTPUT);
 	configBypass(AUDIO_R_INPUT, AUDIO_R_OUTPUT);
 
 	getParamQuantity(MIX_PARAM)->description = "Dry/wet mix. When Mix CV is patched, this becomes a CV attenuator.";
 	getParamQuantity(REPEATS_PARAM)->description = "Feedback / number of repeats. At maximum the delay can self-oscillate.";
-	getParamQuantity(HALO_PARAM)->description = "Diffusion and stereo smear in the feedback path.";
+	getParamQuantity(HALO_PARAM)->description = "Stereo diffusion of the repeats. Mostly on the output; it enters the feedback path near maximum.";
 	getParamQuantity(ZONE_PARAM)->description = "Selects one of eight nested delay-time zones.";
-	getParamQuantity(COLOR_PARAM)->description = "Morphing feedback filter network; neutral around 3:00.";
-	getParamQuantity(RATE_PARAM)->description = "Repeat time within the current zone.";
+	getParamQuantity(COLOR_PARAM)->description = "Morphing filter and saturation applied to every repeat: dark and lossy counterclockwise, transparent around 3:00, thin and gritty fully clockwise.";
+	getParamQuantity(RATE_PARAM)->description = "Repeat rate within the current zone (clockwise = faster). With a Tempo clock it selects 13 clock divisions.";
+
+	getParamQuantity(REPEATS_PARAM)->randomizeEnabled = false;
 
 	engine.prepare(48000.f);
 }
@@ -76,31 +78,40 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	if (flipGateTrigger.process(inputs[FLIP_INPUT].getVoltage()) && inputs[FLIP_INPUT].isConnected())
 		flip = !flip;
 
+	// Skew button: a short press toggles Skew (or leaves Ping Pong); holding
+	// for half a second engages Ping Pong at the threshold.
 	bool skewButton = params[SKEW_PARAM].getValue() > 0.5f;
 	if (skewButton && !skewButtonPrev) {
 		skewHoldTime = 0.f;
+		skewLongFired = false;
 	}
 	if (skewButton) {
 		skewHoldTime += args.sampleTime;
+		if (!skewLongFired && skewHoldTime >= 0.5f) {
+			skewLongFired = true;
+			pingPong = !pingPong;
+		}
 	}
-	else if (skewButtonPrev) {
-		if (skewHoldTime < 0.35f) {
+	else if (skewButtonPrev && !skewLongFired) {
+		if (pingPong)
+			pingPong = false;
+		else
 			skewOn = !skewOn;
-			if (skewOn)
-				pingPong = swap = false;
-		}
-		else {
-			if (!skewOn)
-				pingPong = !pingPong;
-			else
-				swap = !swap;
-		}
 	}
 	skewButtonPrev = skewButton;
 
 	lights[HOLD_LIGHT].setBrightness(hold ? 1.f : 0.f);
 	lights[FLIP_LIGHT].setBrightness(flip ? 1.f : 0.f);
-	lights[SKEW_LIGHT].setBrightness((skewOn || pingPong || swap) ? 1.f : 0.f);
+	if (++lightCounter >= 64) {
+		lightCounter = 0;
+		flashPhase += args.sampleTime * 64.f * 2.f;
+		if (flashPhase >= 1.f)
+			flashPhase -= 1.f;
+		float skewLight = skewOn ? 1.f : 0.f;
+		if (pingPong)
+			skewLight = flashPhase < 0.5f ? 1.f : 0.15f;
+		lights[SKEW_LIGHT].setBrightness(skewLight);
+	}
 
 	MimeoControls c;
 	c.mix = params[MIX_PARAM].getValue();
@@ -110,12 +121,12 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	c.color = params[COLOR_PARAM].getValue();
 	c.rate = params[RATE_PARAM].getValue();
 
-	c.mixCv = inputs[MIX_CV_INPUT].getVoltage();
-	c.repeatsCv = inputs[REPEATS_CV_INPUT].getVoltage();
-	c.haloCv = inputs[HALO_CV_INPUT].getVoltage();
-	c.zoneCv = inputs[ZONE_CV_INPUT].getVoltage();
-	c.colorCv = inputs[COLOR_CV_INPUT].getVoltage();
-	c.rateCv = inputs[RATE_CV_INPUT].getVoltage();
+	c.mixCv = inputs[MIX_CV_INPUT].getVoltageSum();
+	c.repeatsCv = inputs[REPEATS_CV_INPUT].getVoltageSum();
+	c.haloCv = inputs[HALO_CV_INPUT].getVoltageSum();
+	c.zoneCv = inputs[ZONE_CV_INPUT].getVoltageSum();
+	c.colorCv = inputs[COLOR_CV_INPUT].getVoltageSum();
+	c.rateCv = inputs[RATE_CV_INPUT].getVoltageSum();
 
 	c.mixAtten = params[MIX_PARAM].getValue();
 	c.zoneAtten = params[ATT_ZONE_PARAM].getValue();
@@ -130,7 +141,7 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	c.rateCvConnected = inputs[RATE_CV_INPUT].isConnected();
 	c.tempoConnected = inputs[TEMPO_INPUT].isConnected();
 	c.tempo = inputs[TEMPO_INPUT].getVoltage();
-	c.microRate = inputs[MICRO_RATE_INPUT].getVoltage();
+	c.microRate = inputs[MICRO_RATE_INPUT].getVoltageSum();
 	c.inputGainDb = inputGainDb();
 	c.hold = hold;
 	c.flip = flip;
@@ -139,8 +150,8 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	c.swap = swap;
 	c.leftConnected = inputs[AUDIO_L_INPUT].isConnected();
 	c.rightConnected = inputs[AUDIO_R_INPUT].isConnected();
-	c.audioL = inputs[AUDIO_L_INPUT].getVoltage() / 5.f;
-	c.audioR = inputs[AUDIO_R_INPUT].getVoltage() / 5.f;
+	c.audioL = inputs[AUDIO_L_INPUT].getVoltageSum() / 5.f;
+	c.audioR = inputs[AUDIO_R_INPUT].getVoltageSum() / 5.f;
 
 	MimeoOutputs out;
 	engine.process(c, MimeoOutputs(), out);
@@ -180,7 +191,17 @@ void Mimeoweave::publishSnapshot() {
 }
 
 void Mimeoweave::onSampleRateChange(const SampleRateChangeEvent& e) {
+	// Rack also sends this when the module is added; only reallocate when the
+	// rate really changes, and keep the persisted Skew state either way.
+	if (engine.prepared && engine.sampleRate == e.sampleRate)
+		return;
+	float base = engine.skewBase, off = engine.skewOffset, offL = engine.skewOffL, offR = engine.skewOffR;
 	engine.prepare(e.sampleRate);
+	engine.skewBase = base;
+	engine.skewOffset = off;
+	engine.skewOffL = offL;
+	engine.skewOffR = offR;
+	engine.skewPrev = skewOn;
 }
 
 void Mimeoweave::onReset(const ResetEvent& e) {
@@ -189,6 +210,7 @@ void Mimeoweave::onReset(const ResetEvent& e) {
 	hold = flip = skewOn = pingPong = swap = false;
 	holdPrev = flipPrev = skewButtonPrev = false;
 	skewHoldTime = 0.f;
+	inputGainStep = 1;
 }
 
 json_t* Mimeoweave::dataToJson() {
@@ -199,6 +221,14 @@ json_t* Mimeoweave::dataToJson() {
 	json_object_set_new(rootJ, "skew", json_boolean(skewOn));
 	json_object_set_new(rootJ, "pingPong", json_boolean(pingPong));
 	json_object_set_new(rootJ, "swap", json_boolean(swap));
+	json_object_set_new(rootJ, "version", json_integer(2));
+	json_object_set_new(rootJ, "skewBase", json_real(engine.skewBase));
+	json_object_set_new(rootJ, "skewOffset", json_real(engine.skewOffset));
+	json_object_set_new(rootJ, "skewOffL", json_real(engine.skewOffL));
+	json_object_set_new(rootJ, "skewOffR", json_real(engine.skewOffR));
+	json_object_set_new(rootJ, "zone1Exponential", json_boolean(engine.zone1Exponential));
+	json_object_set_new(rootJ, "noiseFloor", json_integer(engine.noiseFloor));
+	json_object_set_new(rootJ, "crossfadeMs", json_real(engine.crossfadeSeconds * 1000.f));
 	return rootJ;
 }
 
@@ -221,6 +251,22 @@ void Mimeoweave::dataFromJson(json_t* rootJ) {
 	json_t* swapJ = json_object_get(rootJ, "swap");
 	if (swapJ)
 		swap = json_boolean_value(swapJ);
+	if (json_t* j = json_object_get(rootJ, "skewBase"))
+		engine.skewBase = json_number_value(j);
+	if (json_t* j = json_object_get(rootJ, "skewOffset"))
+		engine.skewOffset = json_number_value(j);
+	if (json_t* j = json_object_get(rootJ, "skewOffL"))
+		engine.skewOffL = json_number_value(j);
+	if (json_t* j = json_object_get(rootJ, "skewOffR"))
+		engine.skewOffR = json_number_value(j);
+	// Restore the Skew edge state so loading doesn't re-engage and reset it.
+	engine.skewPrev = skewOn;
+	if (json_t* j = json_object_get(rootJ, "zone1Exponential"))
+		engine.zone1Exponential = json_boolean_value(j);
+	if (json_t* j = json_object_get(rootJ, "noiseFloor"))
+		engine.noiseFloor = clamp((int) json_integer_value(j), 0, 2);
+	if (json_t* j = json_object_get(rootJ, "crossfadeMs"))
+		engine.crossfadeSeconds = clamp((float) json_number_value(j), 2.f, 200.f) / 1000.f;
 }
 
 Model* modelMimeoweave = createModel<Mimeoweave, MimeoweaveWidget>("Mimeoweave");

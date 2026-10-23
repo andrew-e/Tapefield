@@ -7,170 +7,230 @@ namespace tapefield {
 namespace {
 constexpr float PI = 3.14159265358979323846f;
 
-const float ZONE_LO[8] = {0.0013f, 0.0204f, 0.0816f, 0.1633f, 0.3265f, 0.6531f, 1.306f, 2.612f};
-const float ZONE_HI[8] = {0.0204f, 0.0816f, 0.3265f, 0.6531f, 1.306f, 2.612f, 5.225f, 41.796f};
+// Zone edges are powers of two at a 50,176 Hz reference rate (2^k / 50176 s).
+constexpr float kZoneRef = 50176.f;
+const int ZONE_LO_POW[8] = {6, 10, 12, 13, 14, 15, 16, 17};
+const int ZONE_HI_POW[8] = {10, 12, 14, 15, 16, 17, 18, 21};
+
+// Tempo divisions: index 0 = twice the clock period, 6 = 1/1, 12 = half.
 const float TEMPO_DIV[13] = {
 	2.f, 1.75f, 1.6666667f, 1.5f, 1.3333333f, 1.25f, 1.f,
 	0.8f, 0.75f, 0.6666667f, 0.6f, 0.5714286f, 0.5f
 };
 
-inline float smoothCoeff(float seconds, float sr) {
+// Color breakpoints (knob position -> character). Starting points to fit
+// against impulse responses; see docs/Mimeoweave-Calibration.md.
+constexpr int kColorPoints = 6;
+const float C_POS[kColorPoints] = {0.f, 0.2f, 0.45f, 0.65f, 0.8f, 1.f};
+const float C_LP[kColorPoints] = {700.f, 2800.f, 3500.f, 7000.f, 20000.f, 20000.f};
+const float C_LPQ[kColorPoints] = {0.7f, 0.7f, 2.5f, 0.8f, 0.707f, 0.707f};
+const float C_4P[kColorPoints] = {1.f, 1.f, 0.f, 0.f, 0.f, 0.f};
+const float C_HP[kColorPoints] = {150.f, 80.f, 300.f, 45.f, 5.f, 450.f};
+const float C_BELLHZ[kColorPoints] = {1200.f, 1200.f, 1200.f, 100.f, 100.f, 100.f};
+const float C_BELLDB[kColorPoints] = {0.f, 0.f, 3.f, 2.f, 0.f, 0.f};
+const float C_SHELFDB[kColorPoints] = {0.f, 0.f, 0.f, 0.f, 0.f, 6.f};
+const float C_PREGAIN[kColorPoints] = {1.5f, 1.2f, 2.f, 1.3f, 1.f, 1.f};
+const float C_DRIVE[kColorPoints] = {1.f, 1.f, 1.f, 1.f, 0.f, 0.f};
+const float C_LEVEL[kColorPoints] = {0.6f, 0.8f, 0.85f, 0.95f, 1.f, 1.f};
+const float C_CRUSH[kColorPoints] = {0.f, 0.f, 0.f, 0.f, 0.f, 1.f};
+const float C_WOW[kColorPoints] = {0.003f, 0.0015f, 0.0008f, 0.001f, 0.f, 0.f};
+constexpr float kColorNeutral = 0.8f;
+
+const int HALO_LEN[2][4] = {{113, 337, 509, 761}, {127, 353, 541, 797}};
+
+inline float coeff(float seconds, float sr) {
 	if (seconds <= 0.f)
 		return 1.f;
 	return 1.f - std::exp(-1.f / (seconds * sr));
 }
 
-inline int wrapIndex(int i, int n) {
-	i %= n;
-	return i < 0 ? i + n : i;
+inline int nextPow2(int n) {
+	int p = 1;
+	while (p < n)
+		p <<= 1;
+	return p;
+}
+
+float interp(const float* table, float x, bool logInterp) {
+	if (x <= C_POS[0])
+		return table[0];
+	for (int i = 1; i < kColorPoints; ++i) {
+		if (x <= C_POS[i]) {
+			float t = (x - C_POS[i - 1]) / (C_POS[i] - C_POS[i - 1]);
+			if (logInterp)
+				return table[i - 1] * std::pow(table[i] / table[i - 1], t);
+			return table[i - 1] + (table[i] - table[i - 1]) * t;
+		}
+	}
+	return table[kColorPoints - 1];
+}
+
+inline float dbToGain(float db) {
+	return std::pow(10.f, db / 20.f);
+}
+
+inline float logCosh(float u) {
+	float a = std::fabs(u);
+	return a + std::log1p(std::exp(-2.f * a)) - 0.6931472f;
 }
 } // namespace
 
-void MimeoEngine::DelayBuffer::prepare(int n) {
-	size = std::max(8, n);
-	data.assign((size_t) size, 0.f);
-	write = 0;
+float MimeoEngine::zoneLo(int z) {
+	return std::ldexp(1.f, ZONE_LO_POW[std::max(0, std::min(7, z))]) / kZoneRef;
+}
+
+float MimeoEngine::zoneHi(int z) {
+	return std::ldexp(1.f, ZONE_HI_POW[std::max(0, std::min(7, z))]) / kZoneRef;
+}
+
+float MimeoEngine::tempoDivision(int idx) {
+	return TEMPO_DIV[std::max(0, std::min(12, idx))];
+}
+
+// ---------------------------------------------------------------- buffers
+
+void MimeoEngine::DelayBuffer::prepare(int capacityPow2) {
+	data.assign((size_t) capacityPow2, 0.f);
+	mask = capacityPow2 - 1;
 }
 
 void MimeoEngine::DelayBuffer::reset() {
 	std::fill(data.begin(), data.end(), 0.f);
-	write = 0;
 }
 
-void MimeoEngine::DelayBuffer::push(float x) {
-	if (size <= 0)
-		return;
-	data[(size_t) write] = x;
-	write = wrapIndex(write + 1, size);
-}
-
-float MimeoEngine::DelayBuffer::readLinear(float pos) const {
-	if (size <= 2)
-		return 0.f;
-	float p = std::fmod(pos, (float) size);
-	if (p < 0.f)
-		p += size;
-	int i = (int) std::floor(p);
-	float f = p - i;
-	float a = data[(size_t) wrapIndex(i, size)];
-	float b = data[(size_t) wrapIndex(i + 1, size)];
-	return a + (b - a) * f;
-}
-
-float MimeoEngine::DelayBuffer::read(float pos) const {
-	if (size <= 4)
-		return 0.f;
-	float p = std::fmod(pos, (float) size);
-	if (p < 0.f)
-		p += size;
-	float fl = std::floor(p);
-	int i = (int) fl;
-	float f = p - fl;
-	auto at = [&](int idx) -> float { return data[(size_t) wrapIndex(idx, size)]; };
-	float xm1 = at(i - 1);
-	float x0 = at(i);
-	float x1 = at(i + 1);
-	float x2 = at(i + 2);
-	float c0 = x0;
+float MimeoEngine::DelayBuffer::read(int w, double delay) const {
+	// Hermite read at (w - delay). Requires delay >= 2.
+	int di = (int) std::floor(delay);
+	float f = (float) (delay - (double) di);
+	int i1 = w - di;
+	float xm1 = data[(size_t) ((i1 - 2) & mask)];
+	float x0 = data[(size_t) ((i1 - 1) & mask)];
+	float x1 = data[(size_t) (i1 & mask)];
+	float x2 = data[(size_t) ((i1 + 1) & mask)];
+	float t = 1.f - f;
 	float c1 = 0.5f * (x1 - xm1);
 	float c2 = xm1 - 2.5f * x0 + 2.f * x1 - 0.5f * x2;
 	float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
-	return ((c3 * f + c2) * f + c1) * f + c0;
+	return ((c3 * t + c2) * t + c1) * t + x0;
 }
 
-void MimeoEngine::SVF::reset() {
-	low = 0.f;
-	band = 0.f;
+void MimeoEngine::TptSvf::set(float fc, float q, float sr) {
+	fc = std::max(1.f, std::min(fc, 0.49f * sr));
+	g = std::tan(PI * fc / sr);
+	k = 1.f / std::max(0.1f, q);
+	a1 = 1.f / (1.f + g * (g + k));
+	a2 = g * a1;
+	a3 = g * a2;
 }
 
-void MimeoEngine::SVF::process(float x, float cutoff, float q, float sr, float& lp, float& bp, float& hp) {
-	float f = 2.f * std::sin(PI * std::max(20.f, std::min(sr * 0.45f, cutoff)) / sr);
-	f = std::max(0.0001f, std::min(1.4f, f));
-	float damp = std::max(0.05f, std::min(2.f, 1.f / std::max(0.1f, q)));
-	low += f * band;
-	float high = x - low - damp * band;
-	band += f * high;
-	lp = low;
-	bp = band;
-	hp = high;
+float MimeoEngine::TptSvf::process(float x, float& bp, float& hp) {
+	float v3 = x - s2;
+	float v1 = a1 * s1 + a2 * v3;
+	float v2 = s2 + a2 * s1 + a3 * v3;
+	s1 = 2.f * v1 - s1;
+	s2 = 2.f * v2 - s2;
+	bp = v1;
+	hp = x - k * v1 - v2;
+	return v2;
 }
 
-void MimeoEngine::ColorFilter::prepare(float sr) {
-	svf.reset();
-	hp = 0.f;
-	hpCoeff = 1.f - std::exp(-2.f * PI * 700.f / sr);
+void MimeoEngine::ColorChannel::reset() {
+	lp1.reset();
+	lp2.reset();
+	hp.reset();
+	bell.reset();
+	shelf.reset();
+	holdSample = 0.f;
+	holdPhase = 0.f;
 }
 
-void MimeoEngine::ColorFilter::reset() {
-	svf.reset();
-	hp = 0.f;
-}
-
-float MimeoEngine::ColorFilter::process(float x, float color) {
-	color = clamp01(color);
-	float dark = std::max(0.f, (0.75f - color) / 0.75f);
-	float bright = std::max(0.f, (color - 0.75f) / 0.25f);
-	float cutoff = 18000.f * std::pow(0.007f, dark);
-	float q = 0.6f + 3.0f * std::sin(PI * color) * std::sin(PI * color);
-	float lp, bp, hpOut;
-	svf.process(x, cutoff, q, sampleRate, lp, bp, hpOut);
-	hp += (x - hp) * hpCoeff;
-	float out = lp * (1.f - bright * 0.35f);
-	out += hpOut * bright * 0.55f;
-	out += (x - hp) * bright * 0.35f;
-	float neutral = 1.f - std::min(1.f, std::fabs(color - 0.75f) / 0.25f);
-	return out * (1.f - neutral) + x * neutral;
-}
-
-void MimeoEngine::Allpass::prepare(int n) {
-	size = std::max(4, n);
-	data.assign((size_t) size, 0.f);
-	write = 0;
-}
-
-void MimeoEngine::Allpass::reset() {
-	std::fill(data.begin(), data.end(), 0.f);
-	write = 0;
-}
-
-float MimeoEngine::Allpass::process(float x, float g) {
-	if (size <= 0)
+float MimeoEngine::ColorChannel::process(float x, const ColorParams& p, float sampleRate) {
+	if (p.wet <= 0.f)
 		return x;
-	float delayed = data[(size_t) write];
-	float y = -g * x + delayed;
-	data[(size_t) write] = x + g * y;
-	write = wrapIndex(write + 1, size);
+	float bp, hpOut;
+	float y = x;
+	// High-pass.
+	hp.process(y, bp, hpOut);
+	y = hpOut;
+	// Low-pass, morphing 2 -> 4 pole.
+	float l1 = lp1.process(y, bp, hpOut);
+	float l2 = lp2.process(l1, bp, hpOut);
+	y = l1 + (l2 - l1) * p.fourPole;
+	// Mid bell / head bump.
+	if (p.bellGain != 0.f) {
+		bell.process(y, bp, hpOut);
+		y += (dbToGain(p.bellGain) - 1.f) * bp * bell.k;
+	}
+	// High shelf (early digital sparkle).
+	if (p.shelfGain != 0.f) {
+		shelf.process(y, bp, hpOut);
+		y += (dbToGain(p.shelfGain) - 1.f) * hpOut;
+	}
+	// Saturation.
+	if (p.drive > 0.f) {
+		float pg = std::max(1.f, p.pregain);
+		y += (std::tanh(pg * y) / pg - y) * p.drive;
+	}
+	y *= p.level;
+	// Early digital: 12-bit quantise and un-filtered decimation to ~20 kHz.
+	if (p.crush > 0.f) {
+		holdPhase += 20000.f / sampleRate;
+		if (holdPhase >= 1.f) {
+			holdPhase -= 1.f;
+			holdSample = std::round(y * 2048.f) / 2048.f;
+		}
+		y += (holdSample - y) * p.crush;
+	}
+	return x + (y - x) * p.wet;
+}
+
+void MimeoEngine::ModAllpass::prepare(int maxSamples) {
+	int n = nextPow2(std::max(8, maxSamples + 4));
+	data.assign((size_t) n, 0.f);
+	mask = n - 1;
+	w = 0;
+}
+
+void MimeoEngine::ModAllpass::reset() {
+	std::fill(data.begin(), data.end(), 0.f);
+	w = 0;
+}
+
+float MimeoEngine::ModAllpass::process(float x, float delaySamples, float g) {
+	float d = std::max(1.f, std::min((float) mask - 2.f, delaySamples));
+	int di = (int) d;
+	float f = d - (float) di;
+	float a = data[(size_t) ((w - di) & mask)];
+	float b = data[(size_t) ((w - di - 1) & mask)];
+	float vd = a + (b - a) * f;
+	float v = x + g * vd;
+	float y = vd - g * v;
+	data[(size_t) w] = v;
+	w = (w + 1) & mask;
 	return y;
 }
 
-void MimeoEngine::Compressor::reset() {
-	env = 0.f;
-}
-
-float MimeoEngine::Compressor::process(float x, float sr) {
-	float a = std::fabs(x);
-	float coeff = a > env ? smoothCoeff(0.0015f, sr) : smoothCoeff(0.08f, sr);
-	env += (a - env) * coeff;
-	const float threshold = 0.65f;
-	const float ratio = 4.f;
-	if (env > threshold)
-		x *= (threshold + (env - threshold) / ratio) / std::max(1e-6f, env);
-	return std::max(-1.2f, std::min(1.2f, x));
-}
+// ---------------------------------------------------------------- engine
 
 void MimeoEngine::prepare(float rate) {
 	sampleRate = std::max(1000.f, rate);
-	capacity = (int) std::ceil(MAX_SECONDS * sampleRate) + 8;
+	dt = 1.f / sampleRate;
+	capacity = nextPow2((int) std::ceil(MAX_SECONDS * sampleRate) + 1024);
 	for (int ch = 0; ch < 2; ++ch) {
 		buf[ch].prepare(capacity);
-		colorFilter[ch].sampleRate = sampleRate;
-		colorFilter[ch].prepare(sampleRate);
 		for (int i = 0; i < 4; ++i) {
-			int d = (int) std::round((0.011f + i * 0.009f) * sampleRate);
-			haloAp[ch][i].prepare(d);
+			float maxLen = HALO_LEN[ch][i] * 1.4f * sampleRate / 48000.f + 0.0003f * sampleRate;
+			haloAp[ch][i].prepare((int) std::ceil(maxLen) + 4);
 		}
-		feedbackComp[ch].reset();
 	}
+	kKnob30 = coeff(0.03f, sampleRate);
+	kCv1 = coeff(0.001f, sampleRate);
+	kMicro = coeff(0.0003f, sampleRate);
+	kParam = coeff(0.02f, sampleRate);
+	kDelay = coeff(0.002f, sampleRate);
+	kMix = coeff(0.01f, sampleRate);
+	limAttack = coeff(0.001f, sampleRate);
+	limRelease = coeff(0.15f, sampleRate);
 	prepared = true;
 	reset();
 }
@@ -178,147 +238,335 @@ void MimeoEngine::prepare(float rate) {
 void MimeoEngine::reset() {
 	for (int ch = 0; ch < 2; ++ch) {
 		buf[ch].reset();
-		colorFilter[ch].reset();
+		colorCh[ch].reset();
 		for (int i = 0; i < 4; ++i)
 			haloAp[ch][i].reset();
-		feedbackComp[ch].reset();
+		cur[ch].delay = nxt[ch].delay = 1000.0;
+		pendDelay[ch] = 0.0;
+		revPhase[ch] = 0.0;
+		revSeg[ch] = 1000.0;
+		holdPhase[ch] = 0.0;
+		holdStartOff[ch] = 0.0;
+		holdLen[ch] = 1000.0;
+		holdNextStart[ch] = 0.0;
+		holdNextLen[ch] = 1000.0;
+		holdXPhase[ch] = -1.0;
+		adaaPrev[ch] = 0.f;
+		ratePhase[ch] = 0.0;
+		ratePulse[ch] = 0.f;
 	}
-	writePos = 0;
-	delayA[0] = delayA[1] = 1.f;
-	delayB[0] = delayB[1] = 1.f;
-	fade = 1.f;
-	lastZone = -1;
-	lastTempoIndex = -1;
-	reversePhase[0] = reversePhase[1] = 0.f;
-	revPos[0] = revPos[1] = 0.f;
-	flipPrev = holdPrev = skewPrev = false;
-	skewOffset = 0.f;
+	writeIdx = 0;
+	xf = 1.f;
+	fading = pending = false;
+	firstRun = true;
+	skewPrev = false;
 	skewBase = 0.5f;
-	flippedChunk[0] = flippedChunk[1] = 0;
-	chunkDir[0] = chunkDir[1] = -1;
-	holdStart[0] = holdStart[1] = 0.f;
-	holdLen[0] = holdLen[1] = 1.f;
-	holdPhase[0] = holdPhase[1] = 0.f;
-	tempoActive = false;
-	tempoPeriod = 0.f;
-	tempoClockPrev = false;
-	tempoTimer = 0.f;
-	tempoIndex = 0;
-	ratePhase[0] = ratePhase[1] = 0.f;
-	ratePulse[0] = ratePulse[1] = 0.f;
-	rng = 0x51ed270bu ^ (uint32_t) (sampleRate * 17.f);
+	skewOffset = 0.f;
+	skewOffL = skewOffR = 0.f;
+	tempoState = tempoActive = tempoRunning = false;
+	tempoPeriod = tempoTimer = 0.0;
+	tempoEdges = 0;
+	tempoLockIndex = -1;
+	lastTempoTarget = 0.0;
+	flipPrev = holdPrev = false;
+	flipMix = holdMix = 0.f;
+	tprCount = 0;
+	limEnv = 0.f;
+	lfoPhase = wowPhase = 0.f;
+	controlCounter = 0;
+	zone = 3;
+	rateIndex = 6;
+	baseZone = -1;
+	lastColor = -1.f;
 	status = MimeoStatus();
+}
+
+float MimeoEngine::noise() {
+	rng ^= rng << 13;
+	rng ^= rng >> 17;
+	rng ^= rng << 5;
+	return ((float) (rng & 0x00ffffffu) / 8388607.5f - 1.f) * 1.7320508f;
+}
+
+float MimeoEngine::repeatsGain(float r) const {
+	if (r < 0.001f)
+		return 0.f;
+	if (r <= 0.70f)
+		return 0.985f * std::pow(r / 0.70f, 1.3f);
+	return 0.985f + (r - 0.70f) / 0.30f * 0.45f;
+}
+
+void MimeoEngine::computeColor(float color) {
+	color = clamp01(color);
+	ColorParams& p = colorParams;
+	p.lpHz = interp(C_LP, color, true);
+	p.lpQ = interp(C_LPQ, color, false);
+	p.fourPole = interp(C_4P, color, false);
+	p.hpHz = interp(C_HP, color, true);
+	p.bellHz = interp(C_BELLHZ, color, true);
+	p.bellGain = interp(C_BELLDB, color, false);
+	p.shelfGain = interp(C_SHELFDB, color, false);
+	p.pregain = interp(C_PREGAIN, color, false);
+	p.drive = interp(C_DRIVE, color, false);
+	p.level = interp(C_LEVEL, color, false);
+	p.crush = interp(C_CRUSH, color, false);
+	p.wow = interp(C_WOW, color, false);
+	// Exactly transparent at the neutral point, blending in over +-0.04.
+	p.wet = std::min(1.f, std::fabs(color - kColorNeutral) / 0.04f);
+	for (int ch = 0; ch < 2; ++ch) {
+		ColorChannel& cc = colorCh[ch];
+		cc.hp.set(p.hpHz, 0.707f, sampleRate);
+		cc.lp1.set(p.lpHz, p.lpQ, sampleRate);
+		cc.lp2.set(p.lpHz, 0.707f, sampleRate);
+		cc.bell.set(p.bellHz, 0.9f, sampleRate);
+		cc.shelf.set(5000.f, 0.707f, sampleRate);
+	}
+}
+
+double MimeoEngine::freeDelay(float r) const {
+	// Clockwise = shorter delay (higher repeat rate), matching the tempo map.
+	float lo = zoneLo(zone);
+	float hi = zoneHi(zone);
+	return (double) lo * std::pow((double) hi / lo, (double) (1.f - clamp01(r)));
+}
+
+void MimeoEngine::requestJump(const double target[2]) {
+	if (!fading) {
+		nxt[0].delay = target[0];
+		nxt[1].delay = target[1];
+		xf = 0.f;
+		fading = true;
+	}
+	else {
+		pendDelay[0] = target[0];
+		pendDelay[1] = target[1];
+		pending = true;
+	}
 }
 
 void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutputs& out) {
 	if (!prepared)
 		prepare(sampleRate);
 
-	const float dt = 1.f / sampleRate;
-	const float cvScale = 1.f / 8.f;
-
-	float mix = c.mixCvConnected ? clamp01(c.mixCv * cvScale * c.mixAtten) : clamp01(c.mix);
+	// ---- Controls. CV inputs span 0..5 V (Mix 0..8 V).
+	const float cvScale = 1.f / 5.f;
+	float mix = c.mixCvConnected ? clamp01(c.mixCv / 8.f * c.mixAtten) : clamp01(c.mix);
 	float repeats = clamp01(c.repeats + (c.repeatsCvConnected ? c.repeatsCv * cvScale : 0.f));
 	float halo = clamp01(c.halo + (c.haloCvConnected ? c.haloCv * cvScale : 0.f));
 	float zoneCtl = clamp01(c.zone + (c.zoneCvConnected ? c.zoneCv * cvScale * c.zoneAtten : 0.f));
 	float color = clamp01(c.color + (c.colorCvConnected ? c.colorCv * cvScale * c.colorAtten : 0.f));
-	float rateCtl = clamp01(c.rate + (c.rateCvConnected ? c.rateCv * cvScale * c.rateAtten : 0.f));
+	float rateCvTarget = c.rateCvConnected ? c.rateCv * cvScale * c.rateAtten : 0.f;
 
-	zoneSmooth += (zoneCtl - zoneSmooth) * smoothCoeff(0.02f, sampleRate);
-	rateSmooth += (rateCtl - rateSmooth) * smoothCoeff(0.02f, sampleRate);
-	repeatsSmooth += (repeats - repeatsSmooth) * smoothCoeff(0.03f, sampleRate);
-	haloSmooth += (halo - haloSmooth) * smoothCoeff(0.03f, sampleRate);
-	colorSmooth += (color - colorSmooth) * smoothCoeff(0.03f, sampleRate);
-	mixSmooth += (mix - mixSmooth) * smoothCoeff(0.02f, sampleRate);
-	microSmooth += (c.microRate - microSmooth) * smoothCoeff(0.005f, sampleRate);
+	// Rate knob: second-order slew for tape-like inertia. Rate CV: fast.
+	rateKnob1 += (c.rate - rateKnob1) * kKnob30;
+	rateKnob2 += (rateKnob1 - rateKnob2) * kKnob30;
+	rateCvSmooth += (rateCvTarget - rateCvSmooth) * kCv1;
+	float rateNorm = clamp01(rateKnob2 + rateCvSmooth);
 
-	int zone = std::max(0, std::min(7, (int) std::lround(zoneSmooth * 7.f)));
+	repeatsSmooth += (repeats - repeatsSmooth) * kParam;
+	haloSmooth += (halo - haloSmooth) * kParam;
+	colorSmooth += (color - colorSmooth) * kParam;
+	mixSmooth += (mix - mixSmooth) * kMix;
+	float micro = std::max(-3.f, std::min(3.f, c.microRate));
+	microSmooth += (micro - microSmooth) * kMicro;
 
-	bool tempoEdge = c.tempoConnected && c.tempo > 2.5f && !tempoClockPrev;
-	tempoClockPrev = c.tempoConnected && c.tempo > 2.5f;
-	if (tempoEdge) {
-		if (tempoTimer > 0.f && tempoTimer < 3.f)
-			tempoPeriod = tempoTimer;
-		tempoTimer = 0.f;
-		tempoActive = tempoPeriod > 0.f;
+	bool controlTick = controlCounter <= 0;
+	if (controlTick) {
+		controlCounter = 16;
+		if (std::fabs(colorSmooth - lastColor) > 1e-5f) {
+			computeColor(colorSmooth);
+			lastColor = colorSmooth;
+		}
+		inputGainLin = std::pow(10.f, c.inputGainDb / 20.f);
+		feedbackGain = repeatsGain(repeatsSmooth);
 	}
-	else {
-		tempoTimer += dt;
-		if (tempoTimer > 4.f && !c.tempoConnected)
-			tempoActive = false;
-	}
+	controlCounter--;
 
-	int rateIndex = std::max(0, std::min(12, (int) std::lround(rateSmooth * 12.f)));
-
-	bool zoneChanged = zone != lastZone;
-	bool tempoChanged = tempoActive && rateIndex != lastTempoIndex;
-	lastZone = zone;
-	lastTempoIndex = rateIndex;
-
-	if (c.skewOn && !skewPrev) {
-		skewBase = rateSmooth;
-		skewOffset = 0.f;
-	}
-	skewPrev = c.skewOn;
-	if (c.skewOn)
-		skewOffset = (rateSmooth - 0.5f) * 0.40f;
-	float rL = c.skewOn ? skewBase + skewOffset : rateSmooth + skewOffset;
-	float rR = c.skewOn ? skewBase - skewOffset : rateSmooth - skewOffset;
-	rL = clamp01(rL);
-	rR = clamp01(rR);
-
-	auto zoneDelay = [&](float r) {
-		float lo = ZONE_LO[zone];
-		float hi = ZONE_HI[zone];
-		return lo * std::pow(hi / lo, clamp01(r));
-	};
-
-	float tempoFactor = TEMPO_DIV[rateIndex];
-	float tempoTarget = 0.f;
-	if (tempoActive && tempoPeriod > 0.f)
-		tempoTarget = tempoPeriod * tempoFactor * std::pow(2.f, (float) (zone - 4));
-
-	auto targetDelay = [&](float r) {
-		float d = zoneDelay(r);
-		if (tempoActive && tempoTarget > 0.f)
-			d = std::max(ZONE_LO[zone] * 0.25f, std::min(ZONE_HI[zone] * 1.25f, tempoTarget));
-		// microRate: 1V/oct in zone 0, small linear Doppler elsewhere.
-		if (zone == 0)
-			d *= std::pow(2.f, microSmooth);
-		else
-			d *= (1.f + microSmooth * 0.035f);
-		return std::max(2.f, std::min((float) capacity - 6.f, d * sampleRate));
-	};
-
-	float t0 = targetDelay(rL);
-	float t1 = targetDelay(rR);
-
-	if (zoneChanged || tempoChanged) {
-		delayB[0] = t0;
-		delayB[1] = t1;
-		fade = 0.f;
-	}
-	else {
-		delayA[0] += (t0 - delayA[0]) * smoothCoeff(0.025f, sampleRate);
-		delayA[1] += (t1 - delayA[1]) * smoothCoeff(0.025f, sampleRate);
-		delayB[0] = delayA[0];
-		delayB[1] = delayA[1];
-	}
-	if (fade < 1.f) {
-		fade += dt / 0.018f;
-		if (fade >= 1.f) {
-			fade = 1.f;
-			delayA[0] = delayB[0];
-			delayA[1] = delayB[1];
+	// ---- Zone quantiser: equal travel per zone, hysteresis of 0.15 zone.
+	bool jump = false;
+	{
+		float zf = zoneCtl * 8.f;
+		if (zf < (float) zone - 0.15f || zf > (float) zone + 1.15f) {
+			int nz = std::max(0, std::min(7, (int) std::floor(zf * 0.99999f)));
+			if (nz != zone) {
+				zone = nz;
+				jump = true;
+			}
 		}
 	}
 
-	float inputGain = std::pow(10.f, c.inputGainDb / 20.f);
+	// ---- Tempo clock: Schmitt 1.0 / 2.5 V, 20 ms .. 4.1 s periods.
+	bool tempoEdge = false;
+	if (c.tempoConnected) {
+		if (!tempoState && c.tempo >= 2.5f) {
+			tempoState = true;
+			tempoEdge = true;
+		}
+		else if (tempoState && c.tempo <= 1.f) {
+			tempoState = false;
+		}
+	}
+	else {
+		tempoState = false;
+	}
+	bool wasActive = tempoActive;
+	if (tempoEdge) {
+		if (tempoEdges > 0 && tempoTimer >= 0.02 && tempoTimer <= 4.1) {
+			double change = tempoPeriod > 0.0 ? std::fabs(tempoTimer - tempoPeriod) / tempoPeriod : 1.0;
+			if (change > 0.02)
+				jump = jump || tempoActive;
+			tempoPeriod = tempoTimer;
+			tempoActive = true;
+			tempoRunning = true;
+			tempoLockIndex = -1;
+		}
+		tempoEdges = std::min(tempoEdges + 1, 2);
+		tempoTimer = 0.0;
+	}
+	else {
+		tempoTimer += dt;
+		if (tempoTimer > 4.1 || !c.tempoConnected) {
+			tempoRunning = false;
+			if (tempoTimer > 4.1)
+				tempoEdges = 0;
+		}
+	}
+
+	// Tempo division index (1/1 at ~12:30) with hysteresis.
+	{
+		float fIdx = rateNorm < 0.55f ? 6.f * rateNorm / 0.55f : 6.f + 6.f * (rateNorm - 0.55f) / 0.45f;
+		if (std::fabs(fIdx - (float) rateIndex) > 0.6f) {
+			int ni = std::max(0, std::min(12, (int) std::lround(fIdx)));
+			if (ni != rateIndex) {
+				rateIndex = ni;
+				if (tempoActive)
+					jump = true;
+			}
+		}
+	}
+	// Stays locked after the clock stops, until Rate moves a step.
+	if (tempoActive && !tempoRunning) {
+		if (tempoLockIndex < 0)
+			tempoLockIndex = rateIndex;
+		else if (rateIndex != tempoLockIndex) {
+			tempoActive = false;
+			tempoLockIndex = -1;
+		}
+	}
+	if (tempoActive != wasActive)
+		jump = true;
+
+	// ---- Skew: Rate moves L and R apart from the point where Skew engaged.
+	// Engaging resets L and R to the current Rate; while engaged Rate moves
+	// them apart; disengaging keeps the separation.
+	if (c.skewOn && !skewPrev) {
+		skewBase = rateNorm;
+		skewOffset = 0.f;
+	}
+	if (!c.skewOn && skewPrev) {
+		skewOffL = (skewBase + skewOffset) - rateNorm;
+		skewOffR = (skewBase - skewOffset) - rateNorm;
+	}
+	skewPrev = c.skewOn;
+	if (c.skewOn)
+		skewOffset = rateNorm - skewBase;
+	float rCh[2];
+	if (c.skewOn) {
+		rCh[0] = clamp01(skewBase + skewOffset);
+		rCh[1] = clamp01(skewBase - skewOffset);
+	}
+	else {
+		rCh[0] = clamp01(rateNorm + skewOffL);
+		rCh[1] = clamp01(rateNorm + skewOffR);
+	}
+
+	// ---- Delay targets.
+	float wow = 1.f;
+	if (colorParams.wow > 0.f) {
+		wowPhase += 0.7f * dt;
+		if (wowPhase >= 1.f)
+			wowPhase -= 1.f;
+		wow += colorParams.wow * std::sin(2.f * PI * wowPhase);
+	}
+	bool expZone = zone == 0 || (zone == 1 && zone1Exponential);
+	int skewSteps = (int) std::lround((c.skewOn ? skewOffset : 0.5f * (skewOffL - skewOffR)) * 12.f);
+	double target[2];
+	if (controlTick || zone != baseZone) {
+		baseDelay[0] = freeDelay(rCh[0]);
+		baseDelay[1] = freeDelay(rCh[1]);
+		baseZone = zone;
+	}
+	for (int ch = 0; ch < 2; ++ch) {
+		double d;
+		if (tempoActive && tempoPeriod > 0.0) {
+			int idx = rateIndex + (ch == 0 ? skewSteps : -skewSteps);
+			// The zone picks the octave of the 1/1 period (zone centre), and
+			// the 13 divisions keep their ratios around it, so x2 and /2 land
+			// on the zone edges.
+			double lo = zoneLo(zone), hi = zoneHi(zone);
+			double k = std::round(std::log2(std::sqrt(lo * hi) / tempoPeriod));
+			double T = tempoPeriod * std::exp2(k) * tempoDivision(idx);
+			d = std::max(lo * 0.5, std::min(hi * 2.0, T));
+		}
+		else {
+			d = baseDelay[ch];
+		}
+		float v = microSmooth;
+		if (expZone) {
+			if (v != 0.f)
+				d *= std::exp2(-v);
+		}
+		else {
+			if (c.skewOn && ch == 1)
+				v = -v;
+			d *= std::max(0.05f, 1.f - 0.033f * v);
+		}
+		d *= wow;
+		target[ch] = std::max(3.0, std::min((double) capacity - 16.0, d * sampleRate));
+	}
+
+	// ---- Read heads: Doppler glide for free Rate, crossfade for jumps.
+	if (firstRun) {
+		for (int ch = 0; ch < 2; ++ch)
+			cur[ch].delay = nxt[ch].delay = target[ch];
+		firstRun = false;
+		jump = false;
+	}
+	if (jump)
+		requestJump(target);
+	if (fading) {
+		if (!pending) {
+			for (int ch = 0; ch < 2; ++ch)
+				nxt[ch].delay += (target[ch] - nxt[ch].delay) * kDelay;
+		}
+		xf += dt / std::max(0.001f, crossfadeSeconds);
+		if (xf >= 1.f) {
+			cur[0] = nxt[0];
+			cur[1] = nxt[1];
+			xf = 1.f;
+			fading = false;
+			if (pending) {
+				nxt[0].delay = pendDelay[0];
+				nxt[1].delay = pendDelay[1];
+				xf = 0.f;
+				fading = true;
+				pending = false;
+			}
+		}
+	}
+	else {
+		for (int ch = 0; ch < 2; ++ch)
+			cur[ch].delay += (target[ch] - cur[ch].delay) * kDelay;
+	}
+	float gA = fading ? std::cos(0.5f * PI * xf) : 1.f;
+	float gB = fading ? std::sin(0.5f * PI * xf) : 0.f;
+
+	// ---- Input.
+	float inputGain = inputGainLin;
 	float dryL = c.audioL;
 	float dryR = c.audioR;
 	if (!c.leftConnected && !c.rightConnected) {
-		dryL = 0.f;
-		dryR = 0.f;
+		dryL = dryR = 0.f;
 	}
 	else if (!c.rightConnected) {
 		dryR = dryL;
@@ -326,187 +574,253 @@ void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutp
 	else if (!c.leftConnected) {
 		dryL = dryR;
 	}
-	dryL *= inputGain;
-	dryR *= inputGain;
+	float inL = dryL * inputGain;
+	float inR = dryR * inputGain;
 
-	bool holdEdge = c.hold && !holdPrev;
+	// ---- Flip and Hold fades.
 	bool flipEdge = c.flip && !flipPrev;
-	bool holdNow = c.hold;
-	if (holdEdge) {
-		for (int ch = 0; ch < 2; ++ch) {
-			holdLen[ch] = std::max(2.f, delayA[ch]);
-			holdStart[ch] = writePos - holdLen[ch] * (0.05f + 0.95f * repeatsSmooth);
-			holdPhase[ch] = 0.f;
-		}
-	}
+	flipPrev = c.flip;
+	flipMix += ((c.flip ? 1.f : 0.f) - flipMix) * std::min(1.f, dt / 0.01f * 3.f);
+	if (!c.flip && flipMix < 1e-4f)
+		flipMix = 0.f;
 	if (flipEdge) {
 		for (int ch = 0; ch < 2; ++ch) {
-			revPos[ch] = (float) writePos - 1.f;
-			flippedChunk[ch] = 0;
-			chunkDir[ch] = -1;
+			revPhase[ch] = 0.0;
+			revSeg[ch] = std::min(cur[ch].delay, (double) (capacity - 64) * 0.5);
 		}
+		tprCount = 0;
 	}
+
+	bool holdEdge = c.hold && !holdPrev;
 	holdPrev = c.hold;
-	flipPrev = c.flip;
-
-	float readAL = 0.f, readAR = 0.f;
-	float readBL = 0.f, readBR = 0.f;
-	auto readNormal = [&](int ch, float delay) {
-		return buf[ch].read((float) writePos - delay);
+	double hiSamples = (double) zoneHi(zone) * sampleRate;
+	auto holdWindow = [&](int ch, double& start, double& len) {
+		len = std::max(64.0, cur[ch].delay);
+		double S = len + repeatsSmooth * std::max(0.0, hiSamples - len);
+		start = std::min(S, (double) capacity - 64.0);
+		len = std::min(len, start);
 	};
-	auto readReverse = [&](int ch, float delay) {
-		if (revPos[ch] <= (float) writePos - delay || revPos[ch] > (float) writePos)
-			revPos[ch] = (float) writePos - 1.f;
-		float v = buf[ch].read(revPos[ch]);
-		revPos[ch] -= 1.f;
-		return v;
-	};
-	auto readHold = [&](int ch) {
-		float len = std::max(2.f, holdLen[ch]);
-		float p = holdPhase[ch];
-		p = std::fmod(p, len);
-		if (p < 0.f)
-			p += len;
-		float v = buf[ch].read(holdStart[ch] + p);
-		if (c.flip)
-			holdPhase[ch] -= 1.f;
-		else
-			holdPhase[ch] += 1.f;
-		return v;
-	};
-
-	if (holdNow) {
+	if (holdEdge) {
 		for (int ch = 0; ch < 2; ++ch) {
-			holdLen[ch] = std::max(2.f, delayA[ch]);
-			holdStart[ch] = (float) writePos - holdLen[ch] * (0.05f + 0.95f * repeatsSmooth);
+			holdWindow(ch, holdStartOff[ch], holdLen[ch]);
+			holdPhase[ch] = 0.0;
+			holdXPhase[ch] = -1.0;
 		}
-		readAL = readHold(0);
-		readAR = readHold(1);
-		readBL = readAL;
-		readBR = readAR;
 	}
-	else if (c.flip) {
-		if (zone <= 1) {
-			for (int ch = 0; ch < 2; ++ch) {
-				if (++flippedChunk[ch] >= 70) {
-					flippedChunk[ch] = 0;
-					chunkDir[ch] = -chunkDir[ch];
-					revPos[ch] = (float) writePos - 1.f;
+	holdMix += ((c.hold ? 1.f : 0.f) - holdMix) * std::min(1.f, dt / 0.005f * 3.f);
+	if (!c.hold && holdMix < 1e-4f)
+		holdMix = 0.f;
+
+	// ---- Read.
+	const int B = std::max(8, (int) std::lround(70.f * sampleRate / kZoneRef));
+	float raw[2];
+	for (int ch = 0; ch < 2; ++ch) {
+		float fwd = gA * readHead(ch, cur[ch].delay);
+		if (fading)
+			fwd += gB * readHead(ch, nxt[ch].delay);
+
+		float wet = fwd;
+		if (flipMix > 0.f) {
+			float rev;
+			if (zone <= 1) {
+				// Rapid reversal: short backwards blocks.
+				rev = readHead(ch, cur[ch].delay + 2.0 * (double) tprCount);
+			}
+			else {
+				double L = revSeg[ch];
+				double pa = revPhase[ch];
+				double pb = pa + 0.5;
+				if (pb >= 1.0)
+					pb -= 1.0;
+				float wa = std::sin(PI * (float) pa);
+				wa *= wa;
+				float wb = 1.f - wa;
+				rev = wa * readHead(ch, std::max(3.0, 2.0 * L * pa)) + wb * readHead(ch, std::max(3.0, 2.0 * L * pb));
+				revPhase[ch] += 1.0 / L;
+				if (revPhase[ch] >= 1.0) {
+					revPhase[ch] -= 1.0;
+					revSeg[ch] = std::min(cur[ch].delay, (double) (capacity - 64) * 0.5);
 				}
 			}
-			if (chunkDir[0] < 0)
-				readAL = readReverse(0, delayA[0]);
-			else
-				readAL = readNormal(0, delayA[0]);
-			if (chunkDir[1] < 0)
-				readAR = readReverse(1, delayA[1]);
-			else
-				readAR = readNormal(1, delayA[1]);
+			wet = fwd + (rev - fwd) * flipMix;
+		}
+
+		if (holdMix > 0.f) {
+			// Loop window [W - S, W - S + L), always behind the frozen write head.
+			auto holdRead = [&](double start, double len, double phase) {
+				double pos = c.flip ? (len - phase) : phase;
+				return readHead(ch, std::max(3.0, start - pos));
+			};
+			const double X = std::max(16.0, 0.005 * sampleRate);
+			float h = holdRead(holdStartOff[ch], holdLen[ch], holdPhase[ch]);
+			if (holdXPhase[ch] >= 0.0) {
+				float t = (float) (holdXPhase[ch] / X);
+				float wb = 0.5f - 0.5f * std::cos(PI * std::min(1.f, t));
+				float hb = holdRead(holdNextStart[ch], holdNextLen[ch], holdXPhase[ch]);
+				h = h + (hb - h) * wb;
+				holdXPhase[ch] += 1.0;
+				if (holdXPhase[ch] >= X) {
+					holdStartOff[ch] = holdNextStart[ch];
+					holdLen[ch] = holdNextLen[ch];
+					holdPhase[ch] = holdXPhase[ch];
+					holdXPhase[ch] = -1.0;
+				}
+			}
+			if (c.hold) {
+				holdPhase[ch] += 1.0;
+				if (holdXPhase[ch] < 0.0 && holdPhase[ch] >= holdLen[ch] - X) {
+					holdWindow(ch, holdNextStart[ch], holdNextLen[ch]);
+					holdXPhase[ch] = 0.0;
+				}
+			}
+			wet = wet + (h - wet) * holdMix;
+		}
+		raw[ch] = wet;
+	}
+	if (flipMix > 0.f && zone <= 1) {
+		if (++tprCount >= B)
+			tprCount = 0;
+	}
+
+	// ---- Color -> Halo -> (output and feedback).
+	float col[2];
+	for (int ch = 0; ch < 2; ++ch)
+		col[ch] = colorCh[ch].process(raw[ch], colorParams, sampleRate);
+
+	float hL = col[0], hR = col[1];
+	if (haloSmooth > 0.0005f) {
+		lfoPhase += 0.37f * dt;
+		if (lfoPhase >= 1.f)
+			lfoPhase -= 1.f;
+		float lfoS = std::sin(2.f * PI * lfoPhase);
+		float lfoC = std::cos(2.f * PI * lfoPhase);
+		float g = 0.45f + 0.25f * haloSmooth;
+		float scale = (0.6f + 0.8f * haloSmooth) * sampleRate / 48000.f;
+		float modDepth = 0.0002f * sampleRate;
+		float theta = 0.6f * haloSmooth;
+		float cs = std::cos(theta), sn = std::sin(theta);
+		for (int i = 0; i < 4; ++i) {
+			float phaseOff = (i & 1) ? lfoC : lfoS;
+			hL = haloAp[0][i].process(hL, HALO_LEN[0][i] * scale + modDepth * phaseOff, g);
+			hR = haloAp[1][i].process(hR, HALO_LEN[1][i] * scale - modDepth * phaseOff, g);
+			if (i == 1 || i == 3) {
+				float a = cs * hL - sn * hR;
+				float b = sn * hL + cs * hR;
+				hL = a;
+				hR = b;
+			}
+		}
+	}
+	float wetL = col[0] + haloSmooth * (hL - col[0]);
+	float wetR = col[1] + haloSmooth * (hR - col[1]);
+	// Halo sits mostly outside the loop and re-enters near maximum.
+	float hx = clamp01((haloSmooth - 0.5f) / 0.5f);
+	float haloFb = hx * hx * (3.f - 2.f * hx);
+	float fbL = col[0] + haloFb * (hL - col[0]);
+	float fbR = col[1] + haloFb * (hR - col[1]);
+
+	// ---- Feedback gain, linked limiter, soft saturation.
+	float g = feedbackGain;
+	fbL *= g;
+	fbR *= g;
+	float peak = std::max(std::fabs(fbL), std::fabs(fbR));
+	limEnv += (peak - limEnv) * (peak > limEnv ? limAttack : limRelease);
+	if (limEnv > 0.5f) {
+		float target = 0.5f + 0.5f * std::tanh((limEnv - 0.5f) / 0.5f);
+		float gr = target / limEnv;
+		fbL *= gr;
+		fbR *= gr;
+	}
+	auto adaa = [&](int ch, float x) {
+		const float s = 1.5f;
+		float u = x / s;
+		float up = adaaPrev[ch];
+		adaaPrev[ch] = u;
+		float du = u - up;
+		if (std::fabs(u) < 0.4f && std::fabs(up) < 0.4f) {
+			// Small signals: tanh is nearly linear, no aliasing to treat.
+			return s * (u - u * u * u * (1.f / 3.f));
+		}
+		if (std::fabs(du) < 1e-5f)
+			return s * std::tanh(0.5f * (u + up));
+		return s * (logCosh(u) - logCosh(up)) / du;
+	};
+	fbL = adaa(0, fbL);
+	fbR = adaa(1, fbR);
+	if (g <= 0.f)
+		fbL = fbR = 0.f;
+
+	// ---- Write (frozen while holding).
+	if (!c.hold) {
+		float nAmp = noiseFloor == 0 ? 1.58e-5f : (noiseFloor == 1 ? 6.3e-5f : 0.f);
+		float wL, wR;
+		if (c.pingPong) {
+			wL = 0.5f * (inL + inR) + fbR;
+			wR = fbL;
+		}
+		else if (c.swap) {
+			wL = inL + fbR;
+			wR = inR + fbL;
 		}
 		else {
-			readAL = readReverse(0, delayA[0]);
-			readAR = readReverse(1, delayA[1]);
+			wL = inL + fbL;
+			wR = inR + fbR;
 		}
-		readBL = readAL;
-		readBR = readAR;
-	}
-	else {
-		readAL = readNormal(0, delayA[0]);
-		readAR = readNormal(1, delayA[1]);
-		readBL = readNormal(0, delayB[0]);
-		readBR = readNormal(1, delayB[1]);
-	}
-	float wetL = readAL + (readBL - readAL) * fade;
-	float wetR = readAR + (readBR - readAR) * fade;
-
-	float fbL = colorFilter[0].process(wetL, colorSmooth);
-	float fbR = colorFilter[1].process(wetR, colorSmooth);
-
-	// Halo: stereo allpass diffusion matrix around the delay.
-	float hL = fbL;
-	float hR = fbR;
-	float apG = 0.15f + 0.65f * haloSmooth;
-	for (int i = 0; i < 4; ++i) {
-		float aL = haloAp[0][i].process(hL, apG);
-		float aR = haloAp[1][i].process(hR, apG);
-		float cross = haloSmooth * 0.30f;
-		hL = aL + (aR - aL) * cross;
-		hR = aR + (aL - aR) * cross;
-	}
-	fbL = fbL * (1.f - haloSmooth) + hL * haloSmooth;
-	fbR = fbR * (1.f - haloSmooth) + hR * haloSmooth;
-
-	float gain = repeatsSmooth * 1.05f;
-	if (gain > 0.999f)
-		gain = 1.f + (gain - 0.999f) * 0.5f;
-	fbL = feedbackComp[0].process(fbL * gain, sampleRate);
-	fbR = feedbackComp[1].process(fbR * gain, sampleRate);
-
-	if (repeatsSmooth < 0.0001f) {
-		fbL = 0.f;
-		fbR = 0.f;
+		if (nAmp > 0.f) {
+			wL += nAmp * noise();
+			wR += nAmp * noise();
+		}
+		buf[0].data[(size_t) writeIdx] = wL;
+		buf[1].data[(size_t) writeIdx] = wR;
+		writeIdx = (writeIdx + 1) & buf[0].mask;
 	}
 
-	if (c.pingPong) {
-		float mono = 0.5f * (inputGain * (dryL + dryR));
-		float swapL = fbR;
-		float swapR = fbL;
-		fbL = swapL;
-		fbR = swapR;
-		dryL = dryR = mono;
-	}
-	if (c.swap) {
-		float swapL = fbR;
-		fbR = fbL;
-		fbL = swapL;
-	}
-
-	if (!holdNow) {
-		buf[0].push(dryL + fbL);
-		buf[1].push(dryR + fbR);
-		writePos++;
-	}
-
+	// ---- Output: equal-power mix, soft clip transparent to +-8 V.
 	float dryGain = std::cos(mixSmooth * PI * 0.5f);
 	float wetGain = std::sin(mixSmooth * PI * 0.5f);
-	float outL = dryL * dryGain + wetL * wetGain;
-	float outR = dryR * dryGain + wetR * wetGain;
+	auto softClip = [](float x) {
+		float a = std::fabs(x);
+		if (a <= 1.6f)
+			return x;
+		float y = 1.6f + 0.4f * std::tanh((a - 1.6f) / 0.4f);
+		return x < 0.f ? -y : y;
+	};
+	out.l = softClip(inL * dryGain + wetL * wetGain);
+	out.r = softClip(inR * dryGain + wetR * wetGain);
 
-	out.l = std::max(-1.f, std::min(1.f, outL));
-	out.r = std::max(-1.f, std::min(1.f, outR));
-
-	// Rate pulses: OR of both channels. At shortest Zones this stays high.
-	float rateHigh = 0.f;
+	// ---- Rate output: 12 ms trigger at the repeat rate (OR of channels when skewed).
+	bool rateHigh = false;
 	for (int ch = 0; ch < 2; ++ch) {
-		float d = std::max(2.f, delayA[ch]);
-		ratePhase[ch] += sampleRate / d;
-		if (ratePhase[ch] >= 1.f) {
+		double d = std::max(2.0, cur[ch].delay);
+		ratePhase[ch] += 1.0 / d;
+		if (ratePhase[ch] >= 1.0) {
 			ratePhase[ch] -= std::floor(ratePhase[ch]);
 			ratePulse[ch] = 0.012f;
 		}
-		ratePulse[ch] = std::max(0.f, ratePulse[ch] - dt);
-		if (ratePulse[ch] > 0.f || sampleRate / d > 30.f)
-			rateHigh = 1.f;
+		else {
+			ratePulse[ch] = std::max(0.f, ratePulse[ch] - dt);
+		}
+		if ((ch == 0 || c.skewOn) && ratePulse[ch] > 0.f)
+			rateHigh = true;
 	}
-	out.rate = rateHigh * 8.f;
-	(void) rateHigh;
+	out.rate = rateHigh ? 8.f : 0.f;
 
-	status.zone = zone;
-	status.rate = rateSmooth;
-	status.delayMs = delayA[0] / sampleRate * 1000.f;
+	status.zone = (float) zone;
+	status.rate = rateNorm;
+	status.delayMs = (float) (cur[0].delay / sampleRate * 1000.0);
 	status.repeats = repeatsSmooth;
 	status.halo = haloSmooth;
 	status.color = colorSmooth;
 	status.mix = mixSmooth;
-	status.rateHz = sampleRate / std::max(2.f, delayA[0]);
+	status.rateHz = (float) (sampleRate / std::max(2.0, cur[0].delay));
 	status.inputGainDb = c.inputGainDb;
-	status.hold = holdNow;
+	status.hold = c.hold;
 	status.flip = c.flip;
 	status.skew = c.skewOn;
 	status.pingPong = c.pingPong;
 	status.swap = c.swap;
 	status.tempo = tempoActive;
-	status.rateHigh = rateHigh > 0.f;
+	status.rateHigh = rateHigh;
 }
 
 } // namespace tapefield
