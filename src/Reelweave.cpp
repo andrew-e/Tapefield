@@ -375,7 +375,7 @@ bool Reelweave::snapshotMarkers(ReelState* s, std::vector<int>& markers, int& le
 			std::this_thread::yield();
 			continue;
 		}
-		int count = std::max(0, std::min(SpliceMap::MAX_MARKERS, s->splices.markerCount));
+		int count = std::max(0, std::min((int) SpliceMap::MAX_MARKERS, s->splices.markerCount));
 		markers.assign(s->splices.markers.begin(), s->splices.markers.begin() + count);
 		length = s->reel.lengthFrames;
 		selected = s->splices.selected;
@@ -1135,12 +1135,12 @@ void Reelweave::process(const ProcessArgs& args) {
 	c.playConnected = inputs[PLAY_INPUT].isConnected();
 	c.clockConnected = inputs[CLOCK_INPUT].isConnected();
 
-	c.sosCv = inputs[SOS_CV_INPUT].getVoltageSum();
-	c.geneCv = inputs[GENE_CV_INPUT].getVoltageSum();
-	c.variCv = inputs[VARI_CV_INPUT].getVoltageSum();
-	c.morphCv = inputs[MORPH_CV_INPUT].getVoltageSum();
-	c.slideCv = inputs[SLIDE_CV_INPUT].getVoltageSum();
-	c.organizeCv = inputs[ORGANIZE_CV_INPUT].getVoltageSum();
+	c.sosCv = inputs[SOS_CV_INPUT].getVoltage();
+	c.geneCv = inputs[GENE_CV_INPUT].getVoltage();
+	c.variCv = inputs[VARI_CV_INPUT].getVoltage();
+	c.morphCv = inputs[MORPH_CV_INPUT].getVoltage();
+	c.slideCv = inputs[SLIDE_CV_INPUT].getVoltage();
+	c.organizeCv = inputs[ORGANIZE_CV_INPUT].getVoltage();
 
 	c.recButton = params[REC_BUTTON_PARAM].getValue() > 0.5f;
 	c.spliceButton = params[SPLICE_BUTTON_PARAM].getValue() > 0.5f;
@@ -1171,7 +1171,7 @@ void Reelweave::process(const ProcessArgs& args) {
 	bool rConn = inputs[AUDIO_R_INPUT].isConnected();
 	if (options.pmin == 1 && !lConn && rConn) {
 		// pmin: the right input modulates the play position instead of being audio.
-		c.positionCv = inputs[AUDIO_R_INPUT].getVoltageSum();
+		c.positionCv = inputs[AUDIO_R_INPUT].getVoltage();
 	}
 	else {
 		in.audioL = inputs[AUDIO_L_INPUT].getVoltageSum() / 5.f;

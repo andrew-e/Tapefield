@@ -2,9 +2,11 @@
 """Measure the response of an impulse WAV rendered by render_quadfilterweave.
 
 Usage:
-  python3 tools/measure_filter.py impulse.wav [--max-hz 20000] [--peaks 8]
+  python3 tools/measure_filter.py impulse.wav [--max-hz 20000] [--peaks 8] [--window none|hann]
 
-Prints the strongest spectral peaks and a coarse 12 dB/oct slope check.
+Prints the strongest spectral peaks. Impulse responses are measured without a
+window (a window centred on the file would erase the decaying response); use
+--window hann for steady signals such as noise.
 """
 
 import argparse
@@ -34,13 +36,14 @@ def main():
     ap.add_argument("wav")
     ap.add_argument("--max-hz", type=float, default=20000.0)
     ap.add_argument("--peaks", type=int, default=8)
+    ap.add_argument("--window", choices=["none", "hann"], default="none")
     args = ap.parse_args()
 
     data, rate = load_wav(args.wav)
     n = min(len(data), 65536)
     freqs = np.fft.rfftfreq(n, 1.0 / rate)
     for ch in range(data.shape[1]):
-        x = data[:n, ch] * np.hanning(n)
+        x = data[:n, ch] * (np.hanning(n) if args.window == "hann" else 1.0)
         mag = np.abs(np.fft.rfft(x))
         db = 20.0 * np.log10(np.maximum(mag, 1e-12))
         mask = (freqs > 20.0) & (freqs < args.max_hz)

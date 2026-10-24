@@ -19,12 +19,12 @@ struct Quadfilterweave : Module {
 		LEVEL_PARAM,
 		FREQ_PARAM,
 		Q_PARAM,
-		RAD_L_PARAM,
-		RAD_R_PARAM,
+		SPREAD_L_PARAM,
+		SPREAD_R_PARAM,
 		FREQ1_ATT_PARAM,
 		Q_ATT_PARAM,
-		RAD_L_ATT_PARAM,
-		RAD_R_ATT_PARAM,
+		SPREAD_L_ATT_PARAM,
+		SPREAD_R_ATT_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -34,10 +34,10 @@ struct Quadfilterweave : Module {
 		FREQ1_CV_INPUT,
 		FREQ2_CV_INPUT,
 		Q_CV_INPUT,
-		RAD_L_CV_INPUT,
-		RAD_R_CV_INPUT,
-		WILD_L_INPUT,
-		WILD_R_INPUT,
+		SPREAD_L_CV_INPUT,
+		SPREAD_R_CV_INPUT,
+		ACCENT_A_INPUT,
+		ACCENT_B_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -47,12 +47,15 @@ struct Quadfilterweave : Module {
 		BP_R_OUTPUT,
 		HP_L_OUTPUT,
 		HP_R_OUTPUT,
-		SP_L_OUTPUT,
-		SP_R_OUTPUT,
+		PK_L_OUTPUT,
+		PK_R_OUTPUT,
 		NUM_OUTPUTS
 	};
 
 	QuadPeakEngine engine;
+	// Options, written by the UI thread and copied into the engine per sample.
+	std::atomic<int> accentModel{QuadPeakEngine::ACCENT_FULL};
+	std::atomic<int> oversample{2};
 	QuadfilterweaveSnapshot snapshots[2];
 	std::atomic<int> snapshotIndex{0};
 	std::atomic<uint32_t> snapshotSeq{0};

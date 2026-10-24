@@ -70,85 +70,94 @@ Open questions: Color filter curves (best fitted to impulse responses at each br
 
 ## Spectraweave
 
+Constants live in `src/dsp/SpectralEngine.hpp` (class constants) and at the top of `src/dsp/SpectralEngine.cpp`.
+
 | What | Where | Current value |
 |---|---|---|
-| Partial count | `SPECTRAL_PARTIALS` in `src/dsp/SpectralEngine.hpp` | 128 |
+| Harmonic count | `SPECTRAL_PARTIALS` | 128 per side (64 odd, 64 even) |
 | Frequency range | `spectralNoteToHz()` | 16.351597 Hz × 2^(9 × knob + fine + V/oct) |
 | Fine tune | `Spectraweave::process()` | ±100 cents |
-| Slide analysis range | `processSide()` SAM branch | 16.35 Hz–8.37 kHz |
-| SAM input gain | `processSide()` SAM branch | 0…2 (full clockwise +6 dB) |
-| Partials law | `spectralPartialGain()` | threshold `pow(n/N, 1.2) × 0.88`, width 0.12 |
-| Focus Q | `updateAnalyzerCoefficients()` | 30 → 2 over Focus |
-| Focus attack/release | `updateAnalyzerCoefficients()` | 0.5–100 ms attack, 5 ms–2 s release |
-| Minimum analysis bandwidth | `updateAnalyzerCoefficients()` | 2 Hz |
-| FM depth | `kFmCycles` in `SpectralEngine.cpp` | 4 cycles at full index |
-| FM band limit | `processSide()` additive loop | highest partial where `n × f0 × (1 + |FM| × 4) < 0.45 fs` |
-| Follow offset range | `process()` | ±4 octaves at the B Frequency knob |
-| Planar grid | `readArray()` | `ceil(sqrt(count))` square, bilinear |
-| Spectral compression | `readArray()` Linear branch | gamma 2^(2 × (0.5 − Focus)) |
-| Array normalisation | `finalizeRecording()` | global peak → 0.9 |
-| Auto array rate | `processSide()` recording | 1 capture per 1 ms |
-| Clocked-array window | `startRecording()` | clock within last 3 s |
-| LF divisor | `kLfDivisor` in `SpectralEngine.cpp` | 64 |
-| CV LFO range | `process()` / `updateCV()` | 0.125–20 Hz |
-| CV output scale | `processSide()` | EF 8 V, random/LFO 10 V, sub 5 V |
-| Tuning tolerance | `updateStatus()` | nearest of 1, 3/2, 4/3, 5/4, 6/5, 5/3 within 0.008 |
-| Default array | `fillDefaultArray()` | sine → saw → square → 10 % pulse over 1024 spectra |
+| Partials law | `spectralPartialGain()` | `clamp(128 p² − n, 0, 1)`: harmonics open one at a time |
+| Band-limit taper | `bankSum()` | full level below 0.42 fs, silent at 0.48 fs, using peak instantaneous frequency incl. FM |
+| FM depth | `FM_CYCLES` | 4 cycles of phase deviation at full index; index smoothed over 4 ms |
+| Live input gain | `liveGain()` | `4 k²`: unity at noon, +12 dB at full |
+| Live analysis | `controlBlock()`, `analyze()` | heterodyne per harmonic, 4 one-pole stages, bandwidth `f_slide × ANALYSIS_BW_MIN × 2^(ANALYSIS_BW_OCT × Focus)` = 0.5–1.23 × f_slide |
+| Live envelopes | `controlBlock()` | attack 1 ms × 2^(5 Focus), release 5 ms × 2^(8 Focus) |
+| Live level | `kLiveScale` | 0.8 |
+| Spectral contrast | `readArray()` | gamma 2^(2 × (0.5 − Focus)) relative to the frame peak, RMS restored |
+| Fine position | `readArray()` | Slide + (Focus − 0.5) × √count spectra |
+| Even detune | `evenDetune()` | Array −knob oct, Noise/Chaos +knob oct; patched: knob × CV at 1 V/oct, clamp ±4 oct |
+| Array normalisation | `finalizeRecording()` | loudest captured spectrum's L2 norm → 0.9 |
+| Capture rate | `kCaptureSeconds` | one spectrum per 1 ms |
+| Clocked-capture window | `kAutoClockWindow` | a clock within the last 3 s |
+| Noise filters | `processSide()` Noise branch | LP 20 Hz × 2^(10 Slide), HP 20 Hz × 2^(10 Focus) |
+| Noise deviation | `NOISE_DEV_REL`, `NOISE_DEV_HZ` | p² × (2 f0 + 2000 Hz) × band noise (unit RMS for a 20 kHz band); AM 1 + 0.5 p × band |
+| Chaos | `processSide()` Chaos branch, `CHAOS_LEAK_PER_S` | pair ratio 1 + 15 Focus², feedback = Slide, leak 240/s |
+| Follow range | `process()` | B knob ±4 octaves from A, zero at noon |
+| Sync correction | `SyncCorrector`, `SyncTables` | 16-tap Blackman-Harris windowed sinc, cutoff 0.92 × Nyquist, 8-sample latency |
+| Mode change fade | `kModeFadeSeconds` | 3 ms out, state reset, 3 ms in |
+| LF divisor | `LF_DIVISOR` | 64 |
+| CV rate | `setCvRate()`, module tap tempo | 0.125–1000 Hz; taps up to 8.5 s apart; free-runs after 2 missed periods |
+| Sub/CV scale | `EF_SCALE`, `kCvScale` | envelope 0–8 V, random/LFO 0–8 V, sub ±5 V |
+| Sub oscillator | `processSide()` | A: polyBLEP saw; B: tanh(2 sin)/tanh 2; one octave down |
+| Odd/Even saturation | `softClip()` | linear to 1.2 (6 V), shoulder to 1.6 (8 V); Odd + Even normal soft-limits above 8 V |
+| Interval light | `tuningFor()`, `TUNING_CENTS` | ±8 cents of 0/701.955/498.045 cents (green), 386.314/884.359 cents (red), octave-folded |
+| Default array | `fillDefaultArray()` | sine → saw → square → pulse (duty 50 % → 10 %) over 1024 spectra |
 
+Open questions: the Focus laws and the Noise and Chaos models are calibrated by ear and against the tests, not against reference recordings.
 
-Measured on macOS arm64 (M4), 48 kHz, 10 s offline render:
+Measured (Linux x86-64 container, 48 kHz, `tests/spectraweave_tests.cpp`):
 
-- SAO both sides, default array: 0.35 s wall, about 29× realtime (3.5 % of one core).
-- SAM both sides, 128-band analyser: 0.34 s wall, about 30× realtime (3.3 % of one core).
-- SAM with analysis Slide tuned to a 440 Hz input: fundamental in the Odd output is about 0.29 of full scale, the second harmonic is below 0.02, and the Even output is below 0.02. This confirms the pitch-independent analysis/resynthesis path.
+- Array/Array at 55 Hz: 1.17 µs per sample, 5.6 % of one core. Live/Live: 1.92 µs, 9.2 %.
+- Default patch: 99.9 % of the energy on harmonic bins. FM at full index: aliasing below −50 dB.
+- Sync aliasing: −46.8 dB at 210 Hz, −40.2 dB at 1010 Hz (test limits −45 and −35 dB).
+- Live mode: pitch tracking within ±0.5 cent, rise under 25 ms, ripple under 2 %, neighbouring harmonics under 10 % at Focus 0.
 
 ## Quadfilterweave
+
+Constants live in `src/dsp/QuadPeakEngine.hpp` and `src/dsp/Halfband.hpp`.
 
 | What | Where | Current value |
 |---|---|---|
 | Filter core | `StateVariableFilter.hpp` | TPT/ZDF 2-pole SVF, 12 dB/oct |
-| Frequency range | `QuadPeakEngine::process()` | 20 Hz × 2^(10 × knob + CV octaves), clamp 10 Hz–0.45 fs |
-| Q mapping | `dampingForQ()` | `k = 1.414 × 2^(-(q-0.25)×11)`, clamp 0.02–12 |
-| Q zero | Q knob / `dampingForQ()` | q = 0.25 (9:00), k = 1.414 |
-| Negative resonance | q < 0.25 | k > 1.414, peaks attenuated |
-| Nonlinear damping | `process()` | `+0.001 × bp²` per core |
-| Radiate spread | `process()` | ±2 octaves per pair at full |
-| Smile Pass | `process()` | `LP + HP + BP` per core |
-| Level VCA unpatched | `process()` | `2 × level²`, 0…2 |
-| Level VCA patched | `process()` | `level × max(0, 2^(CV/5) − 1)`, 0…4 |
-| Wildcard right | `updateWildcard()` | threshold 1.5 V, 120 ms decay, +2 oct upper peaks |
-| Wildcard left | `updateWildcard()` | threshold 1.5 V, 250 ms decay, +0.5 oct lower peaks |
-| Wildcard Q | `process()` | +0.08 left, +0.12 right |
-| Oversampling | `process()` | 2× linear interpolation + post anti-image LP |
-| Post low-pass | `updatePost()` | 0.47 × sample rate, Butterworth |
-| Output scale | `process()` | 0.5 per core sum, linear to ±1.2, soft to ±2 (module clamps ±10 V) |
-| Display bins | `QUAD_BINS` | 64 log-spaced bins, 20 Hz–20 kHz |
-| Tuning? | n/a | no pitch tracking |
+| Frequency range | `process()` | 20 Hz × 2^(10 × knob + CV octaves), clamp 10 Hz–0.45 fs |
+| Resonance law | `dampingForQ()` | q < 0.2: k = √2 × (12/√2)^((0.2 − q)/0.2); q ≥ 0.2: k = √2 × (0.02/√2)^((q − 0.2)/0.8) |
+| Zero resonance | `Q_ZERO`, `K_ZERO` | q = 0.2 (9:00), k = √2 |
+| Resonance limits | `K_MIN`, `K_MAX` | k 0.02 (Q 50, rings, no self-oscillation) to 12 |
+| Level-dependent damping | `K_LEVEL` | k + 0.12 × bp² |
+| Spread | `MAX_SPREAD_OCT` | ±2 octaves per pair at full |
+| Peak pass | `process()` | `x + (1 − k) × bp` per core |
+| Level law | `levelGainFor()` | (2^(6x) − 1)/(2^4.8 − 1): unity at 0.8 (3:00), +7.4 dB at full; patched: knob × law(CV/8) |
+| Drive and output | `DRIVE_KNEE/CEIL`, `OUT_KNEE/CEIL` | linear to 1.2 (6 V), soft to 2 (10 V) |
+| Pair output | `process()` | average of the pair; left = average of both pairs when the right output is unpatched |
+| Accent thresholds | `ACCENT_HIGH`, `ACCENT_LOW` | 1.5 V on, 1.0 V off |
+| Accent switch | `ACCENT_SWITCH_OCT/DAMP` | +0.5 oct, damping × 0.6 while high |
+| Accent sweep | `ACCENT_SWEEP_OCT/DAMP`, `ACCENT_DECAY_SECONDS` | +1 oct and damping × 0.5 at the edge, 150 ms decay |
+| Accent ping | `ACCENT_PING`, `kPingSeconds` | 0.5 (2.5 V) for 0.25 ms |
+| Oversampling | `Upsampler2x`, `Decimator2x` | polyphase IIR halfband, 8 coefficients, transition 0.04 fs; 1×, 2× (default) or 4× |
 
+Measured (Linux x86-64 container, `tests/quadfilterweave_tests.cpp`):
 
-Measured on macOS arm64 (M4), 48 kHz:
-
-- 2x oversampled four-core render: 10 s in 0.066 s (≈151× realtime, 0.7 % of one core).
-- Mono input, Radiate L 0.3 / R 0.7: LP L/R RMS 0.39/0.45, correlation below 0.95; equal Radiate settings give correlation ≈1.
-- Only-LP-L patched: RMS ≈ 2× the two-peak left output, confirming the all-four-peaks normalising.
+- High-pass at its lowest cutoff: within ±0.5 dB at 1, 15 and 18 kHz at 44.1, 48 and 96 kHz, at every oversampling factor.
+- Aliasing of a driven 7 kHz sine: below −50 dB at 2× and −60 dB at 4×.
+- 2.6–3.9 % of one 48 kHz core, depending on oversampling.
 
 ## Jumbleweave
 
+Constants live in `src/dsp/RouterEngine.hpp`.
+
 | What | Where | Current value |
 |---|---|---|
-| Rotate mapping | `JumblerEngine::updateMatrix()` | `k = rotate × 6`, fractional split between adjacent outputs |
-| Rotate extremes | `updateMatrix()` | `fade = clamp(6 − |k|, 0, 1)`, all outputs off at ±6 |
-| Radiate kernel | `updateMatrix()` | triangular, radius `3 × radiate`, circular, normalized |
-| Per-input gain | `updateMatrix()` | sum = `fade`, so 1:6/6:1/6:6 keep level |
-| VCA law | `process()` | linear gains, no saturation |
-| Knob smoothing | `process()` | 0.5 ms one-pole; CV added after smoothing |
-| CV scaling | `process()` | `att × CV / 10`; Rotate clamp −1…1, Radiate clamp 0…1 |
-| LED peak decay | `prepare()` | 80 ms |
-| LED blue | `process()` | output receiving input 1 from Rotate; off at extremes |
-| Output clamp | `Jumbleweave::process()` | ±10 V |
+| Rotate mapping | `computeCoefficients()` | k = rotate × 6; input i → output i + s; shifts beyond ±5 have zero weight |
+| Step window | `PLATEAU`, `PLATEAU_BLEND` | trapezoid, flat for half a step at Blend 0, shrinking to a triangle at Blend 1/3 (Clean positions); triangle always (Continuous) |
+| Blend kernel | `computeCoefficients()` | weight(d) = clamp(3 × blend + 1 − d, 0, 1) for circular distance d, normalised so each input's gains sum to 1; uniform 1/6 at full |
+| Knob smoothing | `KNOB_SMOOTH_SECONDS` | 5 ms one-pole; CV added after smoothing |
+| CV scaling | `Jumbleweave::process()` | att × CV / 10 (Rotate 1.67 V per step at full amount) |
+| LED decay | `LED_DECAY_SECONDS` | 80 ms |
+| Blue LED | `computeCoefficients()` | output with the larger weight for input 1; off when everything is off |
+| Output | `Jumbleweave::process()` | linear, not limited |
 
-
-Measured: identity matrix at Rotate 0/Radiate 0; one-step rotation matches the manual (input 1→6, 2→1…); Radiate 0.25 spreads to immediate neighbours circularly; per-input gain sums to 1 across the documented range. 10 s of 48 kHz routing renders in 0.088 s (≈114× realtime, 0.9 % of one core).
+Pinned by `tests/jumbleweave_tests.cpp`: identity at Rotate 0 / Blend 0; one step clockwise sends input 1 to output 2; past ±5 steps no input returns to its own output and the level falls to zero at the end; per-input gain sum 1 within ±5 steps; cached and freshly computed matrices agree; a one-step knob jump glides over several milliseconds; audio-rate CV passes unsmoothed.
 
 ## Tools
 

@@ -58,12 +58,12 @@ void Wobbleweave::process(const ProcessArgs& args) {
 	c.speed = params[SPEED_PARAM].getValue();
 	c.speedAtten = params[SPEED_ATT_PARAM].getValue();
 	c.speedCvConnected = inputs[SPEED_CV_INPUT].isConnected();
-	c.speedCv = inputs[SPEED_CV_INPUT].getVoltageSum();
+	c.speedCv = inputs[SPEED_CV_INPUT].getVoltage();
 	c.egoConnected = inputs[EGO_INPUT].isConnected();
 	c.influenceConnected = inputs[INFLUENCE_INPUT].isConnected();
 	c.externalClockConnected = inputs[EXT_CLOCK_INPUT].isConnected();
-	c.ego = inputs[EGO_INPUT].getVoltageSum();
-	c.influence = inputs[INFLUENCE_INPUT].getVoltageSum();
+	c.ego = inputs[EGO_INPUT].getVoltage();
+	c.influence = inputs[INFLUENCE_INPUT].getVoltage();
 	c.externalClock = inputs[EXT_CLOCK_INPUT].getVoltage();
 	c.disturb = params[DISTURB_PARAM].getValue() > 0.5f;
 

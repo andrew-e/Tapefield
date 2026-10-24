@@ -2,15 +2,14 @@
 
 ## Mission
 
-Tapefield is a GPL-3.0-or-later VCV Rack 2 plugin. Each module is an original,
-clean-room implementation of a hardware-inspired instrument: the same user-facing
-feature set and musical behaviour, with an original name, panel, code, presets and
-documentation.
+Tapefield is a GPL-3.0-or-later VCV Rack 2 plugin of original instruments. A
+module may draw on behaviour that is publicly documented for existing
+equipment, studied only as a black box, but each module is designed, named,
+laid out and documented as a Tapefield instrument. Tapefield modules are not
+clones, ports or replicas, and no public or shipped file describes them that
+way.
 
-The plugin is not affiliated with, endorsed by, or sponsored by any hardware
-manufacturer.
-
-## The three rules for every clone
+## The three rules for every module
 
 1. **No direct copying.**
    Do not copy source code, firmware, data tables, panel artwork, component
@@ -24,30 +23,18 @@ manufacturer.
    software product without permission from its owner."
    https://vcvrack.com/manual/PluginLicensing
 
-2. **Feature parity is required.**
-   Every documented control, jack, mode, button gesture, normalisation, range,
-   interaction and edge case must be implemented or explicitly documented as a
-   difference. "Close enough" is not parity.
+2. **Behavioural completeness.**
+   Every control, jack, mode, gesture and normalisation the module offers is
+   implemented, tested and documented in Tapefield's own terms. Comparisons
+   with any reference behaviour live in untracked notes (`dev/plans/`), never
+   in user manuals.
 
-3. **Use the original algorithm when it is public.**
-   If the designer has published the algorithm (manual, talk, paper, forum post,
-   patent), implement the same signal flow, parameter laws and multi-parameter
-   relationships, not a vaguely similar effect. If it is not public, implement
-   the algorithm that is most likely to reproduce the documented behaviour, calibrate it,
-   and record that it is inferred.
+3. **Prefer published techniques.**
+   Where a technique is publicly described (manual, talk, paper, patent),
+   implement it and cite it in the untracked notes. Where it is not, design
+   an equivalent, calibrate it, and label it inferred.
 
-### What "same implementation" means
-
-- Same signal flow and block diagram.
-- Same parameter ranges, tapers and CV relationships.
-- Same mode interactions and normalisations.
-- Same output ranges, polarities and saturation/limiting behaviour.
-- Same edge cases (unpatched jacks, mode changes, clock behaviour, power-up).
-- Not necessarily the same source code, filter topology, table values or
-  bit-exact output.
-
-Never copy code or firmware. Where the original algorithm is unknown, write a
-behaviourally equivalent one and mark it **inferred** in the research note.
+Never copy code or firmware.
 
 ## Clean-room workflow
 
@@ -57,17 +44,17 @@ For each new module:
    designer talks, forum posts, reviews, patents/papers. Keep PDFs and audio in
    `reference/<brand>/` (gitignored, never distributed).
 2. **Write a behaviour matrix.** Control/port → mode → range → CV → interaction →
-   source. Put it in `dev/research/<module>.md`.
+   source. Put it in `dev/plans/research/<module>.md` (untracked).
 3. **Design from the matrix.** Do not start from a downloaded implementation.
 4. **Implement independently.** Engine first, then Rack wrapper, then UI.
 5. **Calibrate.** Measure against reference audio and, if available, hardware.
    Put every tuned constant in `dev/calibration.md`.
-6. **Document differences.** The manual must have a "Differences from the
-   hardware" section. Honesty is part of parity.
+6. **Document limitations.** The manual has a "Notes and limitations" section
+   that names no other product.
 
 ### Research-note format
 
-`dev/research/<module>.md`:
+`dev/plans/research/<module>.md` (untracked, never shipped):
 
 - Sources with URL and access date.
 - Feature matrix table.
@@ -91,7 +78,8 @@ and deliberate deviations.
   mapping in `CHANGELOG.md` and `README.md`.
 - Do not bump `plugin.json` for every module. Set it once at release and leave
   it alone during development.
-- Current release target: manifest `2.0.0`, product release `1.0.0`.
+- Current release target: manifest `2.0.0`, product release `1.0.0`. After a
+  release, each new manifest version must be greater than the last one.
 
 ## Analog module policy
 
@@ -109,19 +97,22 @@ For analog-inspired modules:
 
 ## Naming and trade dress
 
-- Module names end in `-weave` and are original. Never use the source product's
-  brand or model name as a module name, slug, preset name, patch name, code
-  identifier or file name.
-- Panels are original SVG artwork. Do not trace, recolour or reproduce the source
-  panel. Do not copy component placement. Functional grouping is allowed; visual
-  mimicry is not.
-- Functional labels are fine: Frequency, Fine Tune, Slide, Focus, Partials,
-  Odd, Even, Sine, Sub/CV, FM Index, Follow, Sync.
-- Never use the source logo, wordmark, proprietary fonts or panel graphics.
-- Mention inspiration only in `NOTICE`/`README`, with a trademark disclaimer:
-  "X is a trademark of Y. This project is not affiliated with, endorsed by, or
-  sponsored by Y. All module names, panels and code are original."
-- Do not copy manual prose. Paraphrase functional facts and cite the source.
+- Module names end in `-weave` and are original. Never use a third-party
+  product's brand or model name as a module name, slug, preset name, patch
+  name, code identifier or file name.
+- Do not name third-party products, companies or designers in shipped files
+  (`docs/`, `res/`, `presets/`, `plugin.json`, UI strings) or in README,
+  CHANGELOG, NOTICE or tracked `dev/` notes.
+- Do not reuse a reference's coined control names, mode acronyms or
+  symbol-only labels. Generic functional labels are fine: Frequency, Fine Tune,
+  Slide, Focus, Partials, Odd, Even, Sine, Sub/CV, FM Index, Follow, Sync.
+- Panels are original SVG artwork. Do not trace, recolour or reproduce another
+  panel. Choose a panel width different from any reference, and do not mirror
+  its grouping or ordering.
+- Never use another product's logo, wordmark, proprietary fonts or panel
+  graphics.
+- `NOTICE` lists third-party code and asset licences only.
+- Do not copy manual prose.
 
 ## Architecture
 
@@ -151,7 +142,7 @@ No engine allocates, locks, does file I/O or throws in `process()`.
 | `tools/render_<module>.cpp` | Offline renderer for calibration |
 | `dev/architecture.md` | Cross-module architecture notes |
 | `dev/calibration.md` | Every ear-tuned constant and open question |
-| `dev/research/<module>.md` | Sources, feature matrix, inferences |
+| `dev/plans/research/<module>.md` | Sources, feature matrix, inferences (untracked) |
 
 ### Module skeleton
 
@@ -211,10 +202,12 @@ No engine allocates, locks, does file I/O or throws in `process()`.
 
 - Audio: ±5 V nominal, internally 1.0 = 5 V unless the engine documents otherwise.
 - CV: 0–10 V for unipolar modulation, ±5 V or ±10 V for bipolar inputs.
-- Gates/clocks: 0/10 V, Schmitt trigger, hysteresis (e.g. 1 V high, 0.4 V low).
+- Gates/clocks: 0/10 V, `dsp::SchmittTrigger::process(v, 1.f, 2.5f)` (low below
+  1.0 V, high above 2.5 V). Audio-rate accent inputs: 1.0 V / 1.5 V.
 - 1 V/oct: exactly 2× frequency per volt.
-- Polyphony: modules are stereo/mono, not polyphonic. Sum polyphonic audio/CV
-  with `getVoltageSum()`; gate inputs read the first channel.
+- Polyphony: sum audio inputs with `getVoltageSum()`; read V/oct, CV, gate and
+  hybrid audio/CV inputs from the first channel with `getVoltage()` (VCV
+  voltage standards). Routers and utilities are truly polyphonic.
 - Smooth all user-facing parameter changes that would click (≥3 ms unless the
   module is explicitly an audio-rate modulation target).
 - Band-limit oscillators and hard edges (polyBLEP or wavetables).
@@ -270,14 +263,15 @@ make dist                           # distributable .vcvplugin
 - [ ] UI snapshot + display/status widgets.
 - [ ] Unit tests for DSP invariants.
 - [ ] Offline renderer + calibration measurements.
-- [ ] Manual with "Differences from the hardware".
+- [ ] Manual with "Notes and limitations".
 - [ ] Init preset + at least 4 musical presets.
 - [ ] Playground patch.
 - [ ] `plugin.json`, `plugin.cpp`, `README.md`, `CHANGELOG.md`, `NOTICE`.
-- [ ] `dev/architecture.md`, `dev/calibration.md`, `dev/research/<module>.md`.
+- [ ] `dev/architecture.md`, `dev/calibration.md`, `dev/plans/research/<module>.md`.
 - [ ] `make test`, `make -j4`, `make dist` clean on macOS and Linux.
 - [ ] CPU and memory within budget (<10% of one core at 48 kHz typical).
-- [ ] No copied brand, panel, code, firmware or manual text.
+- [ ] No copied brand, panel, code, firmware or manual text; no product names
+      in tracked files.
 
 ## Definition of done
 
@@ -285,22 +279,27 @@ A module is done when:
 
 1. Every documented feature is implemented and tested.
 2. Every undocumented inference is labelled and calibrated.
-3. A user can read the manual and use the module without the hardware manual.
+3. A user can read the manual and use the module without any other manual.
 4. The panel is original, readable at 100% zoom, and has no overlapping controls.
 5. Patches and presets load, save and migrate.
 6. The module is stable at 44.1/48/96/192 kHz and at extreme modulation.
 7. CPU is within budget and there are no audio-thread allocations or locks.
 8. `make test` and CI pass.
 9. `make dist` produces a working `.vcvplugin`.
-10. `NOTICE` has the trademark disclaimer and all sources are attributed.
+10. `NOTICE` lists third-party code and asset licences, and the untracked
+    notes cite every source.
 
 ## Existing modules
 
-| Module | Hardware inspiration | HP | Engine |
-|---|---|---|---|
-
-These names are internal references. Public docs should say "inspired by classic
-tape/spectral/random-voltage instruments", not imply affiliation.
+| Module | HP | Engine |
+|---|---|---|
+| Reelweave | 24 | `TapeEngine` |
+| Plexweave | 18 | `PlexusEngine` |
+| Wobbleweave | 12 | `WobbleEngine` |
+| Mimeoweave | 18 | `MimeoEngine` |
+| Spectraweave | 32 | `SpectralEngine` |
+| Quadfilterweave | 20 | `QuadPeakEngine` |
+| Jumbleweave | 12 | `RouterEngine` |
 
 ## Environment notes
 

@@ -4,7 +4,6 @@ Tapefield is an independent VCV Rack plugin. Its module designs, panel
 artwork and source code are original work, released under the
 GPL-3.0-or-later licence (see LICENSE).
 
-
 The panels use graphics from the VCV Rack Component Library:
 Copyright (c) VCV, licensed CC BY-NC 4.0.
 https://github.com/VCVRack/Rack/blob/v2/LICENSE.md

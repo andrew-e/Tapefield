@@ -46,51 +46,70 @@ struct PanelLabels : Widget {
 		nvgFillColor(vg, kInk);
 		nvgFontSize(vg, mm2px(1.45f));
 		nvgText(vg, mm2px(28.f), mm2px(28.5f), "ROTATE", NULL);
-		nvgText(vg, mm2px(28.f), mm2px(60.5f), "RADIATE", NULL);
+		nvgText(vg, mm2px(28.f), mm2px(60.5f), "BLEND", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.2f));
 		nvgText(vg, mm2px(16.f), mm2px(46.5f), "CV", NULL);
 		nvgText(vg, mm2px(40.f), mm2px(46.5f), "CV", NULL);
 		nvgText(vg, mm2px(16.f), mm2px(72.5f), "ROTATE", NULL);
-		nvgText(vg, mm2px(40.f), mm2px(72.5f), "RADIATE", NULL);
+		nvgText(vg, mm2px(40.f), mm2px(72.5f), "BLEND", NULL);
 
-		nvgFillColor(vg, kDim);
-		nvgFontSize(vg, mm2px(1.3f));
-		nvgText(vg, mm2px(28.f), mm2px(118.f), "1:6      6:1      6:6", NULL);
 		nvgFillColor(vg, nvgRGB(0x5c, 0x9c, 0xf0));
 		nvgText(vg, mm2px(28.f), mm2px(123.f), "BLUE = INPUT 1", NULL);
 	}
 };
 
-struct JumblerLed : Widget {
+struct RouterLed : Widget {
 	Jumbleweave* module = nullptr;
 	int index = 0;
 
-	void draw(const DrawArgs& args) override {
-		JumbleweaveSnapshot s;
-		if (module)
-			readSnapshot(module, s);
-		NVGcontext* vg = args.vg;
-		float r = mm2px(1.7f);
-		NVGcolor color = nvgRGB(0x16, 0x24, 0x27);
-		if (s.status.primary == index) {
-			color = kBlue;
-		}
-		else if (s.status.outputLevel[index] > 0.003f && s.status.outputSign[index] != 0) {
-			float b = std::min(1.f, std::sqrt(s.status.outputLevel[index]));
-			if (s.status.outputSign[index] > 0)
-				color = nvgRGBAf(0.42f * b, 0.85f * b, 0.45f * b, 1.f);
-			else
-				color = nvgRGBAf(0.91f * b, 0.35f * b, 0.32f * b, 1.f);
-		}
+	void circle(NVGcontext* vg, NVGcolor color) {
 		nvgBeginPath(vg);
-		nvgCircle(vg, box.size.x * 0.5f, box.size.y * 0.5f, r);
+		nvgCircle(vg, box.size.x * 0.5f, box.size.y * 0.5f, mm2px(1.7f));
 		nvgFillColor(vg, color);
 		nvgFill(vg);
-		nvgStrokeColor(vg, nvgRGB(0x2c, 0x4a, 0x4e));
-		nvgStrokeWidth(vg, 0.6f);
-		nvgStroke(vg);
+	}
+
+	void draw(const DrawArgs& args) override {
+		// Unlit body.
+		circle(args.vg, nvgRGB(0x16, 0x24, 0x27));
+		nvgStrokeColor(args.vg, nvgRGB(0x2c, 0x4a, 0x4e));
+		nvgStrokeWidth(args.vg, 0.6f);
+		nvgStroke(args.vg);
+	}
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer != 1 || !module)
+			return;
+		JumbleweaveSnapshot s;
+		readSnapshot(module, s);
+		// Additive colours: green for positive, red for negative (audio shows
+		// both), blue added on the output that receives input 1.
+		float pos = std::min(1.f, std::sqrt(std::max(0.f, s.status.outputPos[index])));
+		float neg = std::min(1.f, std::sqrt(std::max(0.f, s.status.outputNeg[index])));
+		float blue = s.status.primary == index ? 1.f : 0.f;
+		if (pos < 0.05f)
+			pos = 0.f;
+		if (neg < 0.05f)
+			neg = 0.f;
+		float r = 0.91f * neg;
+		float g = 0.85f * pos + 0.35f * neg + 0.45f * blue;
+		float b = 0.45f * pos + 0.32f * neg + 0.94f * blue;
+		float a = std::min(1.f, std::max(pos, std::max(neg, blue)));
+		if (a <= 0.f)
+			return;
+		NVGcontext* vg = args.vg;
+		nvgGlobalCompositeBlendFunc(vg, NVG_ONE, NVG_ONE_MINUS_SRC_COLOR);
+		circle(vg, nvgRGBAf(std::min(1.f, r), std::min(1.f, g), std::min(1.f, b), a));
+		// Halo.
+		nvgBeginPath(vg);
+		float rad = mm2px(1.7f);
+		nvgCircle(vg, box.size.x * 0.5f, box.size.y * 0.5f, rad * 2.2f);
+		NVGcolor c0 = nvgRGBAf(std::min(1.f, r), std::min(1.f, g), std::min(1.f, b), 0.25f * a);
+		NVGcolor c1 = nvgRGBAf(0.f, 0.f, 0.f, 0.f);
+		nvgFillPaint(vg, nvgRadialGradient(vg, box.size.x * 0.5f, box.size.y * 0.5f, rad, rad * 2.2f, c0, c1));
+		nvgFill(vg);
 	}
 };
 
@@ -101,10 +120,10 @@ JumbleweaveWidget::JumbleweaveWidget(Jumbleweave* module) {
 	setModule(module);
 	setPanel(createPanel(asset::plugin(pluginInstance, "res/Jumbleweave.svg")));
 
-	addChild(createWidget<ScrewSilver>(Vec(8, 8)));
-	addChild(createWidget<ScrewSilver>(Vec(box.size.x - 8, 8)));
-	addChild(createWidget<ScrewSilver>(Vec(8, box.size.y - 8)));
-	addChild(createWidget<ScrewSilver>(Vec(box.size.x - 8, box.size.y - 8)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(10, 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(box.size.x - 10, 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(10, box.size.y - 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(box.size.x - 10, box.size.y - 10)));
 
 	PanelLabels* labels = createWidget<PanelLabels>(Vec(0, 0));
 	labels->setSize(box.size);
@@ -114,7 +133,7 @@ JumbleweaveWidget::JumbleweaveWidget(Jumbleweave* module) {
 	for (int i = 0; i < 6; ++i) {
 		addInput(createInputCentered<PJ301MPort>(P(7.5f, ys[i]), module, Jumbleweave::IN_1_INPUT + i));
 		addOutput(createOutputCentered<PJ301MPort>(P(53.5f, ys[i]), module, Jumbleweave::OUT_1_OUTPUT + i));
-		JumblerLed* led = createWidget<JumblerLed>(P(47.f, ys[i]) - Vec(mm2px(1.7f), mm2px(1.7f)));
+		RouterLed* led = createWidget<RouterLed>(P(47.f, ys[i]) - Vec(mm2px(1.7f), mm2px(1.7f)));
 		led->module = module;
 		led->index = i;
 		led->setSize(mm2px(Vec(3.4f, 3.4f)));
@@ -122,11 +141,11 @@ JumbleweaveWidget::JumbleweaveWidget(Jumbleweave* module) {
 	}
 
 	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 36.f), module, Jumbleweave::ROTATE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 68.f), module, Jumbleweave::RADIATE_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 68.f), module, Jumbleweave::BLEND_PARAM));
 	addParam(createParamCentered<Trimpot>(P(16.f, 50.f), module, Jumbleweave::ROTATE_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(40.f, 50.f), module, Jumbleweave::RADIATE_ATT_PARAM));
+	addParam(createParamCentered<Trimpot>(P(40.f, 50.f), module, Jumbleweave::BLEND_ATT_PARAM));
 	addInput(createInputCentered<PJ301MPort>(P(16.f, 64.f), module, Jumbleweave::ROTATE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(40.f, 64.f), module, Jumbleweave::RADIATE_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(40.f, 64.f), module, Jumbleweave::BLEND_CV_INPUT));
 }
 
 void JumbleweaveWidget::appendContextMenu(Menu* menu) {
@@ -134,14 +153,26 @@ void JumbleweaveWidget::appendContextMenu(Menu* menu) {
 	if (!m)
 		return;
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Jumbleweave"));
+	menu->addChild(createMenuLabel("Routing"));
+	menu->addChild(createIndexSubmenuItem("Rotate at zero Blend", {"Clean positions, short crossfades", "Continuous crossfade"},
+		[=]() { return m->engine.cleanSteps ? 0 : 1; },
+		[=](size_t i) { m->engine.cleanSteps = i == 0; }));
 	menu->addChild(createMenuItem("Reset routing (1 to 1)", "", [=]() {
-		m->params[Jumbleweave::ROTATE_PARAM].setValue(0.f);
-		m->params[Jumbleweave::RADIATE_PARAM].setValue(0.f);
-		m->params[Jumbleweave::ROTATE_ATT_PARAM].setValue(0.f);
-		m->params[Jumbleweave::RADIATE_ATT_PARAM].setValue(0.f);
+		// Undoable and smoothed, like turning the knobs by hand.
+		history::ComplexAction* h = new history::ComplexAction;
+		h->name = "reset routing";
+		for (int id : {Jumbleweave::ROTATE_PARAM, Jumbleweave::BLEND_PARAM}) {
+			ParamQuantity* pq = m->getParamQuantity(id);
+			history::ParamChange* a = new history::ParamChange;
+			a->moduleId = m->id;
+			a->paramId = id;
+			a->oldValue = pq->getValue();
+			a->newValue = pq->getDefaultValue();
+			h->push(a);
+			pq->setValue(pq->getDefaultValue());
+		}
+		APP->history->push(h);
 	}));
-	menu->addChild(createMenuLabel("Rotate noon is 1 to 1; full extremes turn all outputs off."));
 }
 
 } // namespace tapefield

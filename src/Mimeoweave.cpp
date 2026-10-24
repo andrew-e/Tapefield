@@ -145,12 +145,12 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	c.color = params[COLOR_PARAM].getValue();
 	c.rate = params[RATE_PARAM].getValue();
 
-	c.mixCv = inputs[MIX_CV_INPUT].getVoltageSum();
-	c.repeatsCv = inputs[REPEATS_CV_INPUT].getVoltageSum();
-	c.haloCv = inputs[HALO_CV_INPUT].getVoltageSum();
-	c.zoneCv = inputs[ZONE_CV_INPUT].getVoltageSum();
-	c.colorCv = inputs[COLOR_CV_INPUT].getVoltageSum();
-	c.rateCv = inputs[RATE_CV_INPUT].getVoltageSum();
+	c.mixCv = inputs[MIX_CV_INPUT].getVoltage();
+	c.repeatsCv = inputs[REPEATS_CV_INPUT].getVoltage();
+	c.haloCv = inputs[HALO_CV_INPUT].getVoltage();
+	c.zoneCv = inputs[ZONE_CV_INPUT].getVoltage();
+	c.colorCv = inputs[COLOR_CV_INPUT].getVoltage();
+	c.rateCv = inputs[RATE_CV_INPUT].getVoltage();
 
 	c.mixAtten = params[MIX_PARAM].getValue();
 	c.zoneAtten = params[ATT_ZONE_PARAM].getValue();
@@ -165,7 +165,7 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	c.rateCvConnected = inputs[RATE_CV_INPUT].isConnected();
 	c.tempoConnected = inputs[TEMPO_INPUT].isConnected();
 	c.tempo = inputs[TEMPO_INPUT].getVoltage();
-	c.microRate = inputs[MICRO_RATE_INPUT].getVoltageSum();
+	c.microRate = inputs[MICRO_RATE_INPUT].getVoltage();
 	c.inputGainDb = inputGainDb();
 	c.hold = hold;
 	c.flip = flip;

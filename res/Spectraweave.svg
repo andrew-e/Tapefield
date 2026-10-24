@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="510" height="380" viewBox="0 0 510 380">
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="380" viewBox="0 0 480 380">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#0d1a22"/>
       <stop offset="0.55" stop-color="#101f26"/>
       <stop offset="1" stop-color="#0a1419"/>
     </linearGradient>
-    <linearGradient id="centre" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#12242b"/>
       <stop offset="1" stop-color="#0b171c"/>
     </linearGradient>
@@ -17,73 +17,72 @@
     </linearGradient>
   </defs>
 
-  <rect width="510" height="380" rx="7" fill="url(#bg)"/>
-  <rect x="4" y="4" width="502" height="372" rx="5" fill="none" stroke="#2a4a4e" stroke-width="1.5"/>
+  <rect width="480" height="380" rx="7" fill="url(#bg)"/>
+  <rect x="4" y="4" width="472" height="372" rx="5" fill="none" stroke="#2a4a4e" stroke-width="1.5"/>
 
-  <!-- Side fields -->
-  <rect x="13" y="28" width="150" height="324" rx="3" fill="#0b171c" opacity="0.35"/>
-  <rect x="347" y="28" width="150" height="324" rx="3" fill="#0b171c" opacity="0.35"/>
-  <rect x="188" y="28" width="134" height="324" rx="3" fill="url(#centre)"/>
-
-  <!-- Field dividers -->
-  <line x1="170" y1="20" x2="170" y2="360" stroke="#244448" stroke-width="1"/>
-  <line x1="340" y1="20" x2="340" y2="360" stroke="#244448" stroke-width="1"/>
-  <line x1="20" y1="26" x2="490" y2="26" stroke="url(#edge)" stroke-width="1"/>
-
-  <!-- Row guides -->
-  <g stroke="#1b3439" stroke-width="0.8" opacity="0.8">
-    <line x1="20" y1="104" x2="160" y2="104"/>
-    <line x1="20" y1="151" x2="160" y2="151"/>
-    <line x1="20" y1="198" x2="160" y2="198"/>
-    <line x1="20" y1="245" x2="160" y2="245"/>
-    <line x1="20" y1="292" x2="160" y2="292"/>
-    <line x1="350" y1="104" x2="490" y2="104"/>
-    <line x1="350" y1="151" x2="490" y2="151"/>
-    <line x1="350" y1="198" x2="490" y2="198"/>
-    <line x1="350" y1="245" x2="490" y2="245"/>
-    <line x1="350" y1="292" x2="490" y2="292"/>
+  <!-- Harmonic comb beside the title -->
+  <g stroke="#5cc8c0" stroke-width="1.1" opacity="0.45">
+    <line x1="318.9" y1="26.57" x2="318.9" y2="11.81"/>
+    <line x1="324.51" y1="26.57" x2="324.51" y2="16.13"/>
+    <line x1="330.12" y1="26.57" x2="330.12" y2="18.05"/>
+    <line x1="335.73" y1="26.57" x2="335.73" y2="19.19"/>
+    <line x1="341.34" y1="26.57" x2="341.34" y2="19.97"/>
+    <line x1="346.95" y1="26.57" x2="346.95" y2="20.54"/>
+    <line x1="352.56" y1="26.57" x2="352.56" y2="20.99"/>
+    <line x1="358.17" y1="26.57" x2="358.17" y2="21.35"/>
+    <line x1="363.78" y1="26.57" x2="363.78" y2="21.65"/>
+    <line x1="369.39" y1="26.57" x2="369.39" y2="21.9"/>
+    <line x1="375.0" y1="26.57" x2="375.0" y2="22.12"/>
+    <line x1="380.61" y1="26.57" x2="380.61" y2="22.31"/>
+    <line x1="386.22" y1="26.57" x2="386.22" y2="22.48"/>
+    <line x1="391.83" y1="26.57" x2="391.83" y2="22.62"/>
+    <line x1="397.44" y1="26.57" x2="397.44" y2="22.76"/>
+    <line x1="403.05" y1="26.57" x2="403.05" y2="22.88"/>
+    <line x1="408.66" y1="26.57" x2="408.66" y2="22.99"/>
+    <line x1="414.27" y1="26.57" x2="414.27" y2="23.09"/>
+    <line x1="419.88" y1="26.57" x2="419.88" y2="23.18"/>
+    <line x1="425.49" y1="26.57" x2="425.49" y2="23.27"/>
+    <line x1="431.1" y1="26.57" x2="431.1" y2="23.35"/>
+    <line x1="436.71" y1="26.57" x2="436.71" y2="23.42"/>
+    <line x1="442.32" y1="26.57" x2="442.32" y2="23.49"/>
+    <line x1="447.93" y1="26.57" x2="447.93" y2="23.56"/>
   </g>
 
-  <!-- Spectral diffraction motif in the centre -->
-  <g opacity="0.32">
-    <circle cx="255" cy="214" r="52" fill="none" stroke="#3e7b7b" stroke-width="1"/>
-    <circle cx="255" cy="214" r="38" fill="none" stroke="#3e7b7b" stroke-width="0.8"/>
-    <circle cx="255" cy="214" r="24" fill="none" stroke="#3e7b7b" stroke-width="0.6"/>
-    <g stroke="#59b8b0" stroke-width="0.7">
-      <line x1="255" y1="162" x2="255" y2="266"/>
-      <line x1="203" y1="214" x2="307" y2="214"/>
-      <line x1="219" y1="178" x2="291" y2="250"/>
-      <line x1="291" y1="178" x2="219" y2="250"/>
-    </g>
+  <!-- Side A -->
+  <rect x="5.61" y="39.86" width="468.9" height="105.11999999999999" rx="3" fill="#0b171c" opacity="0.35"/>
+  <rect x="6.79" y="43.41" width="1.48" height="98.03" rx="1" fill="#e89a52" opacity="0.55"/>
+  <g stroke="#1b3439" stroke-width="0.8" opacity="0.9">
+    <line x1="35.43" y1="83.27" x2="35.43" y2="85.93"/>
+    <line x1="91.54" y1="83.27" x2="91.54" y2="85.93"/>
+    <line x1="147.64" y1="83.27" x2="147.64" y2="85.93"/>
+    <line x1="203.74" y1="83.27" x2="203.74" y2="85.93"/>
+    <line x1="259.84" y1="83.27" x2="259.84" y2="85.93"/>
   </g>
+  <rect x="311.81" y="107.19" width="144.09" height="36.61" rx="3" fill="#060e11" stroke="#e89a52" stroke-opacity="0.35" stroke-width="0.8"/>
+  <line x1="290.85" y1="45.77" x2="290.85" y2="140.26" stroke="#244448" stroke-width="1"/>
 
-  <!-- Subtle vertical grating lines -->
-  <g stroke="#1f4247" stroke-width="0.6" opacity="0.5">
-    <line x1="196" y1="34" x2="196" y2="346"/>
-    <line x1="204" y1="34" x2="204" y2="346"/>
-    <line x1="212" y1="34" x2="212" y2="346"/>
-    <line x1="220" y1="34" x2="220" y2="346"/>
-    <line x1="228" y1="34" x2="228" y2="346"/>
-    <line x1="236" y1="34" x2="236" y2="346"/>
-    <line x1="244" y1="34" x2="244" y2="346"/>
-    <line x1="252" y1="34" x2="252" y2="346"/>
-    <line x1="260" y1="34" x2="260" y2="346"/>
-    <line x1="268" y1="34" x2="268" y2="346"/>
-    <line x1="276" y1="34" x2="276" y2="346"/>
-    <line x1="284" y1="34" x2="284" y2="346"/>
-    <line x1="292" y1="34" x2="292" y2="346"/>
-    <line x1="300" y1="34" x2="300" y2="346"/>
-    <line x1="308" y1="34" x2="308" y2="346"/>
-    <line x1="316" y1="34" x2="316" y2="346"/>
+  <!-- Side B -->
+  <rect x="5.61" y="242.13" width="468.9" height="105.11000000000001" rx="3" fill="#0b171c" opacity="0.35"/>
+  <rect x="6.79" y="245.67" width="1.48" height="98.03" rx="1" fill="#5cc8c0" opacity="0.55"/>
+  <g stroke="#1b3439" stroke-width="0.8" opacity="0.9">
+    <line x1="35.43" y1="285.53" x2="35.43" y2="288.19"/>
+    <line x1="91.54" y1="285.53" x2="91.54" y2="288.19"/>
+    <line x1="147.64" y1="285.53" x2="147.64" y2="288.19"/>
+    <line x1="203.74" y1="285.53" x2="203.74" y2="288.19"/>
+    <line x1="259.84" y1="285.53" x2="259.84" y2="288.19"/>
   </g>
+  <rect x="311.81" y="309.45" width="144.09" height="36.61" rx="3" fill="#060e11" stroke="#5cc8c0" stroke-opacity="0.35" stroke-width="0.8"/>
+  <line x1="290.85" y1="248.03" x2="290.85" y2="342.52" stroke="#244448" stroke-width="1"/>
 
-  <!-- Top accent -->
-  <rect x="20" y="16" width="470" height="2" rx="1" fill="#3e7b7b" opacity="0.55"/>
-  <rect x="20" y="362" width="470" height="2" rx="1" fill="#3e7b7b" opacity="0.35"/>
+  <!-- Shared FM / Follow band -->
+  <rect x="5.61" y="148.23" width="468.9" height="93.31" rx="3" fill="url(#band)"/>
+  <line x1="17.72" y1="148.23" x2="462.11" y2="148.23" stroke="url(#edge)" stroke-width="1"/>
+  <line x1="17.72" y1="241.54" x2="462.11" y2="241.54" stroke="url(#edge)" stroke-width="1"/>
+  <line x1="382.38" y1="159.45" x2="382.38" y2="233.27" stroke="#244448" stroke-width="1"/>
 
   <!-- Screw pads -->
   <circle cx="10" cy="10" r="4.5" fill="#1a2b30" stroke="#2c4a4e" stroke-width="1"/>
-  <circle cx="500" cy="10" r="4.5" fill="#1a2b30" stroke="#2c4a4e" stroke-width="1"/>
+  <circle cx="470" cy="10" r="4.5" fill="#1a2b30" stroke="#2c4a4e" stroke-width="1"/>
   <circle cx="10" cy="370" r="4.5" fill="#1a2b30" stroke="#2c4a4e" stroke-width="1"/>
-  <circle cx="500" cy="370" r="4.5" fill="#1a2b30" stroke="#2c4a4e" stroke-width="1"/>
+  <circle cx="470" cy="370" r="4.5" fill="#1a2b30" stroke="#2c4a4e" stroke-width="1"/>
 </svg>

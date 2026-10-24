@@ -1,6 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
 
 #include <rack.hpp>
 
@@ -15,16 +20,34 @@ struct SpectraweaveSnapshot {
 	bool shift[2];
 	bool slotDisplay;
 	int slotDisplayValue;
-	float slotDisplayTimer;
-	float followBlink;
+	bool busy;
 
 	SpectraweaveSnapshot() {
 		shift[0] = shift[1] = false;
 		slotDisplay = false;
 		slotDisplayValue = 0;
-		slotDisplayTimer = 0.f;
-		followBlink = 1.f;
+		busy = false;
 	}
+};
+
+// UI thread -> audio thread.
+struct SpectraCommand {
+	enum Type {
+		SET_MODE,
+		SET_SLOT,
+		SET_SUB,
+		SET_FOLLOW,
+		SET_LOW_FREQ,
+		SET_FINE_SCAN,
+		SET_LIVE_SUB,
+		RECORD_TOGGLE,
+		DELETE_SLOT,
+		RESEED
+	};
+	Type type = SET_MODE;
+	int side = 0;
+	int value = 0;
+	uint32_t seed = 0;
 };
 
 struct Spectraweave : Module {
@@ -100,48 +123,89 @@ struct Spectraweave : Module {
 	std::atomic<uint32_t> snapshotSeq{0};
 	int publishCounter = 0;
 
-	bool modePrev[2];
-	bool shiftPrev[2];
-	bool followPrev;
-	float shiftHold[2];
-	float lastTapTime[2];
-	bool shiftModifier[2];
-	bool shiftLongFired[2];
-	bool shiftCombo[2];
-	float bothShiftHold;
-	bool bothShiftActive;
-	bool deleteFired;
-	int firstShiftSide;
-	double tapClock;
-
-	int slotDisplayValue;
-	float slotDisplayTimer;
-	float followBlink;
-	bool deleted[2][SPECTRAL_SLOTS];
-
+	// Panel gesture state (audio thread).
+	bool modePrev[2] = {false, false};
+	bool shiftPrev[2] = {false, false};
+	bool followPrev = false;
+	float shiftHold[2] = {0.f, 0.f};
+	bool shiftModifier[2] = {false, false};
+	bool shiftLongFired[2] = {false, false};
+	bool shiftCombo[2] = {false, false};
+	float bothShiftHold = 0.f;
+	bool bothShiftActive = false;
+	bool deleteFired = false;
+	int firstShiftSide = 0;
+	double tapClock = 0.0;
+	double lastTapTime[2] = {-10.0, -10.0};
+	int slotDisplayValue = 0;
+	float slotDisplayTimer = 0.f;
+	float blink = 0.f;
 	dsp::SchmittTrigger clockTrigger[2];
-	bool clockEdge[2];
+
+	// UI -> audio commands.
+	dsp::RingBuffer<SpectraCommand, 64> commands;
+	std::mutex commandMutex; // serialises UI-side producers
+	SpectraCommand deferred; // a clear waiting for an earlier one to finish
+	bool haveDeferred = false;
+
+	// Persistence. Arrays live in the patch's storage folder; the shared
+	// library folder is used to seed new instances and for explicit
+	// import/export.
+	std::atomic<bool> arraysInPatch{false};
+	std::atomic<uint32_t> savedVersion[2][SPECTRAL_SLOTS];
+	std::atomic<bool> added{false};
+	std::mutex saveMutex; // one writer of the array folder at a time
+
+	// Worker for loading arrays off the audio and UI threads.
+	struct Job {
+		enum Type { LOAD_DIR, SAVE_DIR };
+		Type type = LOAD_DIR;
+		std::string dir;
+		// LOAD_DIR: used instead when dir does not exist.
+		std::string fallbackDir;
+		// Slots loaded from dir (or written to it) count as saved.
+		bool markSaved = false;
+		// SAVE_DIR: the arrays now live in the patch.
+		bool inPatch = false;
+	};
+	std::thread worker;
+	std::mutex jobMutex;
+	std::condition_variable jobCv;
+	std::deque<Job> jobs;
+	std::atomic<bool> quit{false};
+	std::atomic<int> busy{0};
 
 	Spectraweave();
+	~Spectraweave() override;
 	void process(const ProcessArgs& args) override;
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
+	void onAdd(const AddEvent& e) override;
+	void onSave(const SaveEvent& e) override;
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 	void publishSnapshot();
 
-	void cycleMode(int side);
-	void cycleSubMode(int side);
-	void cycleFollow();
+	// UI thread.
+	void sendCommand(SpectraCommand::Type type, int side, int value = 0, uint32_t seed = 0);
+	void postJob(const Job& job);
+	static std::string libraryDir();
+	static std::string arrayFileName(int side, int slot);
+	std::string patchDir();
+	// Writes arrays changed since the last save to the patch folder, so an
+	// autosave or a crash keeps them. Called about once a second.
+	void checkDirty();
+
+	// Audio thread.
+	void applyCommands();
 	void cycleSlot(int side);
-	void startStopRecording(int side);
-	void togglePlanar(int side);
-	void toggleLowFreq(int side);
 	void showSlot(int side);
-	void deleteArrayFile(int side, int slot);
-	void loadArrays();
-	void saveArrays();
-	std::string arrayPath(int side, int slot) const;
+	void toggleRecording(int side);
+
+private:
+	void workerLoop();
+	void loadDir(const std::string& dir, bool markSaved);
+	void saveDir(const std::string& dir, bool markSaved);
 };
 
 extern Model* modelSpectraweave;

@@ -263,10 +263,10 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	setModule(module);
 	setPanel(createPanel(asset::plugin(pluginInstance, "res/Reelweave.svg")));
 
-	addChild(createWidget<ScrewSilver>(Vec(8, 8)));
-	addChild(createWidget<ScrewSilver>(Vec(box.size.x - 8, 8)));
-	addChild(createWidget<ScrewSilver>(Vec(8, box.size.y - 8)));
-	addChild(createWidget<ScrewSilver>(Vec(box.size.x - 8, box.size.y - 8)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(10, 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(box.size.x - 10, 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(10, box.size.y - 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(box.size.x - 10, box.size.y - 10)));
 
 	PanelLabels* labels = createWidget<PanelLabels>(Vec(0, 0));
 	labels->setSize(box.size);

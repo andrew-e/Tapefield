@@ -5,20 +5,49 @@
 
 namespace tapefield {
 
+constexpr float SpectralEngine::LF_DIVISOR;
+constexpr float SpectralEngine::FM_CYCLES;
+constexpr float SpectralEngine::BANK_GAIN;
+constexpr float SpectralEngine::NOISE_DEV_REL;
+constexpr float SpectralEngine::NOISE_DEV_HZ;
+constexpr float SpectralEngine::CHAOS_LEAK_PER_S;
+constexpr float SpectralEngine::EF_SCALE;
+constexpr float SpectralEngine::TUNING_CENTS;
+constexpr float SpectralEngine::ANALYSIS_BW_MIN;
+constexpr float SpectralEngine::ANALYSIS_BW_OCT;
+
 namespace {
-const float kPi = 3.14159265358979323846f;
+const double kTwoPiD = 6.283185307179586476925;
 const float kTwoPi = 6.28318530717958647692f;
-const float kLfDivisor = 64.f;
-const float kFmCycles = 4.f;
+const float kLiveScale = 0.8f;   // Live analysis level into the banks
+const float kCvScale = 8.f;      // random/LFO CV range, volts
+const float kModeFadeSeconds = 0.003f;
+const double kCaptureSeconds = 0.001; // one spectrum per millisecond when not clocked
+const float kAutoClockWindow = 3.f;   // a clock within 3 s makes capture clocked
 
 inline float clampf(float x, float lo, float hi) {
-	return x < lo ? lo : (x > hi ? hi : x);
+	return spectralClamp(x, lo, hi);
 }
 
-void fillDefaultArray(SpectralArray& a) {
+// Linear up to the knee, then a smooth shoulder to the ceiling.
+inline float softClip(float x) {
+	const float knee = 1.2f, ceil = 1.6f;
+	float a = std::fabs(x);
+	if (a <= knee)
+		return x;
+	float y = knee + (ceil - knee) * std::tanh((a - knee) / (ceil - knee));
+	return x < 0.f ? -y : y;
+}
+
+inline double wrap01(double p) {
+	return p - std::floor(p);
+}
+
+void fillDefaultArray(SpectralArrayData& a) {
+	const float pi = 3.14159265358979323846f;
 	a.count = SPECTRAL_MAX_SPECTRA;
 	a.user = false;
-	a.dirty = false;
+	a.gain = 1.f;
 	for (int i = 0; i < SPECTRAL_MAX_SPECTRA; ++i) {
 		float t = (float) i / (float) (SPECTRAL_MAX_SPECTRA - 1);
 		float* dst = a.frame(i);
@@ -28,7 +57,7 @@ void fillDefaultArray(SpectralArray& a) {
 			float sine = (n == 1) ? 1.f : 0.f;
 			float saw = 1.f / (float) n;
 			float square = (n & 1) ? 1.f / (float) n : 0.f;
-			float pulse = std::sin(kPi * (float) n * duty) / (kPi * (float) n);
+			float pulse = std::fabs(std::sin(pi * (float) n * duty) / (pi * (float) n));
 			float v;
 			if (t < 0.333333f)
 				v = sine + (saw - sine) * (t / 0.333333f);
@@ -44,162 +73,372 @@ void fillDefaultArray(SpectralArray& a) {
 			dst[n] *= norm;
 	}
 }
+
+// Residual tables for the sync corrector: windowed-sinc step, ramp and
+// parabola responses minus their ideal (discontinuous) shapes, over
+// [-LATENCY, LATENCY] samples at 64 points per sample.
+struct SyncTables {
+	static const int RES = 64;
+	static const int HALF = SyncCorrector::LATENCY;
+	static const int LEN = 2 * HALF * RES + 1;
+	float r0[LEN], r1[LEN], r2[LEN];
+
+	SyncTables() {
+		const int fine = 16; // integration substeps per table point
+		const double dx = 1.0 / (RES * fine);
+		const double cutoff = 0.92; // of Nyquist
+		std::vector<double> h((size_t) (2 * HALF * RES * fine + 1));
+		double area = 0.0;
+		for (size_t i = 0; i < h.size(); ++i) {
+			double x = -HALF + (double) i * dx;
+			double sinc = std::fabs(x) < 1e-12 ? cutoff : std::sin(3.141592653589793 * cutoff * x) / (3.141592653589793 * x);
+			double w = (x + HALF) / (2.0 * HALF); // 0..1
+			double win = 0.35875 - 0.48829 * std::cos(2.0 * 3.141592653589793 * w) + 0.14128 * std::cos(4.0 * 3.141592653589793 * w) -
+				0.01168 * std::cos(6.0 * 3.141592653589793 * w);
+			h[i] = sinc * win;
+			area += h[i] * dx;
+		}
+		double S = 0.0, R1 = 0.0, R2 = 0.0;
+		for (size_t i = 0; i < h.size(); ++i) {
+			double x = -HALF + (double) i * dx;
+			S += h[i] / area * dx;
+			R1 += S * dx;
+			R2 += R1 * dx;
+			if (i % fine == 0) {
+				size_t k = i / fine;
+				double xp = std::max(0.0, x);
+				// r0 holds the (continuous) band-limited step itself; the ideal
+				// step is subtracted after interpolation.
+				r0[k] = (float) S;
+				r1[k] = (float) (R1 - xp);
+				r2[k] = (float) (R2 - 0.5 * xp * xp);
+			}
+		}
+		r0[LEN - 1] = 1.f;
+		r1[LEN - 1] = r2[LEN - 1] = 0.f;
+	}
+
+	static const SyncTables& get() {
+		static const SyncTables tables;
+		return tables;
+	}
+};
 } // namespace
+
+// ---------------------------------------------------------------- sync corrector
+
+void SyncCorrector::add(float d, float jump0, float jump1, float jump2) {
+	const SyncTables& t = SyncTables::get();
+	// The event is at time -d relative to the current sample. Affected
+	// samples are k = -LATENCY .. LATENCY-1 relative to now.
+	for (int k = -LATENCY; k < LATENCY; ++k) {
+		float x = (float) k + d; // time since the event
+		float idx = (x + (float) SyncTables::HALF) * (float) SyncTables::RES;
+		if (idx < 0.f || idx >= (float) (SyncTables::LEN - 1))
+			continue;
+		int i = (int) idx;
+		float f = idx - (float) i;
+		float r0 = t.r0[i] + (t.r0[i + 1] - t.r0[i]) * f - (x >= 0.f ? 1.f : 0.f);
+		float r1 = t.r1[i] + (t.r1[i + 1] - t.r1[i]) * f;
+		float r2 = t.r2[i] + (t.r2[i + 1] - t.r2[i]) * f;
+		acc[(int) ((n + k) & (SIZE - 1))] += jump0 * r0 + jump1 * r1 + jump2 * r2;
+	}
+}
+
+float SyncCorrector::push(float x) {
+	acc[(int) (n & (SIZE - 1))] += x;
+	int outIdx = (int) ((n - LATENCY) & (SIZE - 1));
+	float y = acc[outIdx];
+	acc[outIdx] = 0.f;
+	n++;
+	return y;
+}
+
+// ---------------------------------------------------------------- array bank
+
+SpectralArrayBank::SpectralArrayBank() {
+	defaults.reset(new SpectralArrayData());
+	fillDefaultArray(*defaults);
+	for (int s = 0; s < 2; ++s) {
+		for (int i = 0; i < POOL; ++i)
+			pool[s][i].reset(new SpectralArrayData());
+		for (int slot = 0; slot < SPECTRAL_SLOTS; ++slot) {
+			slots[s][slot].store(defaults.get());
+			versions[s][slot].store(0);
+		}
+		scratchBuf[s] = pool[s][0].get();
+	}
+}
+
+SpectralArrayData* SpectralArrayBank::findFree(int side, uint64_t now) {
+	for (int i = 0; i < POOL; ++i) {
+		SpectralArrayData* p = pool[side][i].get();
+		if (p == scratchBuf[side])
+			continue;
+		bool used = false;
+		for (int slot = 0; slot < SPECTRAL_SLOTS && !used; ++slot)
+			used = slots[side][slot].load(std::memory_order_relaxed) == p;
+		if (used)
+			continue;
+		uint64_t r = p->retiredAt.load(std::memory_order_relaxed);
+		if (r != 0 && now < r + 2)
+			continue;
+		return p;
+	}
+	return nullptr;
+}
+
+void SpectralArrayBank::retire(SpectralArrayData* d, uint64_t now) {
+	if (d && d != defaults.get())
+		d->retiredAt.store(now + 1, std::memory_order_relaxed);
+}
+
+bool SpectralArrayBank::tryCommitScratch(int side, int slot, uint64_t now) {
+	if (!mutex.try_lock())
+		return false;
+	SpectralArrayData* old = slots[side][slot].load(std::memory_order_relaxed);
+	SpectralArrayData* next = (old != defaults.get()) ? old : findFree(side, now);
+	if (!next) {
+		mutex.unlock();
+		return false;
+	}
+	SpectralArrayData* fresh = scratchBuf[side];
+	fresh->retiredAt.store(0, std::memory_order_relaxed);
+	slots[side][slot].store(fresh, std::memory_order_release);
+	versions[side][slot].fetch_add(1, std::memory_order_acq_rel);
+	scratchBuf[side] = next;
+	mutex.unlock();
+	return true;
+}
+
+bool SpectralArrayBank::tryClear(int side, int slot, uint64_t now) {
+	if (!mutex.try_lock())
+		return false;
+	SpectralArrayData* old = slots[side][slot].exchange(defaults.get(), std::memory_order_acq_rel);
+	if (old != defaults.get()) {
+		retire(old, now);
+		versions[side][slot].fetch_add(1, std::memory_order_acq_rel);
+	}
+	mutex.unlock();
+	return true;
+}
+
+void SpectralArrayBank::clearLocked(int side, int slot, uint64_t now) {
+	std::lock_guard<std::mutex> lock(mutex);
+	SpectralArrayData* old = slots[side][slot].exchange(defaults.get(), std::memory_order_acq_rel);
+	if (old != defaults.get()) {
+		retire(old, now);
+		versions[side][slot].fetch_add(1, std::memory_order_acq_rel);
+	}
+}
+
+bool SpectralArrayBank::load(int side, int slot, const float* data, int frames, float gain, uint64_t now) {
+	if (side < 0 || side > 1 || slot < 0 || slot >= SPECTRAL_SLOTS)
+		return false;
+	std::lock_guard<std::mutex> lock(mutex);
+	if (!data || frames <= 0) {
+		SpectralArrayData* old = slots[side][slot].exchange(defaults.get(), std::memory_order_acq_rel);
+		if (old != defaults.get()) {
+			retire(old, now);
+			versions[side][slot].fetch_add(1, std::memory_order_acq_rel);
+		}
+		return true;
+	}
+	SpectralArrayData* buf = findFree(side, now);
+	if (!buf)
+		return false;
+	frames = std::min(frames, SPECTRAL_MAX_SPECTRA);
+	std::copy(data, data + (size_t) frames * SPECTRAL_PARTIALS, buf->data.begin());
+	buf->count = frames;
+	buf->gain = std::isfinite(gain) && gain > 0.f ? gain : 1.f;
+	buf->user = true;
+	buf->retiredAt.store(0, std::memory_order_relaxed);
+	SpectralArrayData* old = slots[side][slot].exchange(buf, std::memory_order_acq_rel);
+	retire(old, now);
+	versions[side][slot].fetch_add(1, std::memory_order_acq_rel);
+	return true;
+}
+
+int SpectralArrayBank::copy(int side, int slot, std::vector<float>& out, float& gain) {
+	std::lock_guard<std::mutex> lock(mutex);
+	const SpectralArrayData* d = slots[side][slot].load(std::memory_order_acquire);
+	if (!d || d == defaults.get() || !d->user || d->count <= 0)
+		return 0;
+	out.assign(d->data.begin(), d->data.begin() + (size_t) d->count * SPECTRAL_PARTIALS);
+	gain = d->gain;
+	return d->count;
+}
+
+// ---------------------------------------------------------------- engine
+
+SpectralEngine::Side::Side() {
+	phaseOdd = phaseEven = corePhase = subPhase = analysisPhase = pairOdd = pairEven = 0.0;
+	f0 = 0.f;
+	fEven = 0.f;
+	fmIndex = 0.f;
+	for (int i = 0; i < N; ++i) {
+		spec[i] = specTarget[i] = specStep[i] = 0.f;
+		pg[i] = 0.f;
+		hetRe1[i] = hetIm1[i] = hetRe2[i] = hetIm2[i] = 0.f;
+		hetRe3[i] = hetIm3[i] = hetRe4[i] = hetIm4[i] = 0.f;
+		env[i] = 0.f;
+	}
+	lastPartials = -1.f;
+	hetCoef = 0.f;
+	envAtt = envRel = 0.f;
+	ef = 0.f;
+	cvPhase = 0.0;
+	cvRateHz = 1.f;
+	cvLastEdge = -1;
+	randStep = randTarget = randSmooth = 0.5f;
+	lastClock = INT64_MIN / 2;
+	clockSteps = 0;
+	arrayPos = 0.f;
+	recording = recordClocked = recordTick = finalizePending = false;
+	recordCount = 0;
+	recordSlot = 0;
+	recordTimer = 0.0;
+	recordPeak = 0.f;
+	noiseLp = noiseHp = 0.f;
+	chaosA = chaosB = chaosC = chaosD = 0.f;
+	wrapOdd = wrapEven = false;
+	wrapFracOdd = wrapFracEven = 0.f;
+	pendingMode = -1;
+	modeFade = 1.f;
+	lastMode = -1;
+	rng = 0x9e3779b9u;
+	blockCounter = 0;
+}
 
 SpectralEngine::SpectralEngine() {
 	for (int s = 0; s < 2; ++s) {
-		mode[s] = SPECTRAL_SAO;
+		mode[s] = SPECTRAL_ARRAY;
 		subMode[s] = SPECTRAL_SUB_AUTO;
 		arraySlot[s] = 0;
 		lowFreq[s] = false;
-		planar[s] = false;
-		samSub[s] = false;
+		fineScan[s] = false;
+		liveSub[s] = false;
 		pendingClock[s] = false;
-		pendingClockFromInput[s] = false;
-		pendingManual[s] = false;
+		pendingExternal[s] = false;
 		pendingTapPeriod[s] = 0.f;
+		deleteRequest[s] = -1;
 	}
 	followMode = SPECTRAL_FOLLOW_OFF;
 	sampleRate = 48000.f;
 	prepared = false;
-	arraysReady = false;
-	timeSeconds = 0.f;
-	rngState = 0x9e3779b9u;
+	sampleCounter = 0;
+	seed(0x9e3779b9u);
 }
 
 void SpectralEngine::setSampleRate(float rate) {
 	sampleRate = rate > 1000.f ? rate : 48000.f;
-	// Coefficients are recomputed in process(); state survives.
 	for (int s = 0; s < 2; ++s)
-		sides[s].coefCounter = 0;
+		sides[s].blockCounter = 0;
 }
 
 void SpectralEngine::seed(uint32_t s) {
-	rngState = s ? s : 0x9e3779b9u;
-	sides[0].rng = rngState;
-	sides[1].rng = rngState ^ 0x85ebca6bu;
+	uint32_t base = s ? s : 0x9e3779b9u;
+	sides[0].rng = base;
+	sides[1].rng = (base ^ 0x85ebca6bu) ? (base ^ 0x85ebca6bu) : 0x1234567u;
 }
 
 void SpectralEngine::initSide(int s) {
-	Side fresh;
-	fresh.rng = 0x9e3779b9u ^ (uint32_t) (s * 0x85ebca6bu);
-	sides[s] = fresh;
+	uint32_t keepRng = sides[s].rng;
+	float keepRate = sides[s].cvRateHz;
+	sides[s] = Side();
+	sides[s].rng = keepRng;
+	sides[s].cvRateHz = keepRate;
 }
 
 void SpectralEngine::prepare(float rate) {
 	setSampleRate(rate);
 	for (int s = 0; s < 2; ++s)
 		initSide(s);
-	if (!arraysReady)
-		makeDefaultArrays();
 	prepared = true;
 }
 
 void SpectralEngine::reset() {
-	for (int s = 0; s < 2; ++s)
+	for (int s = 0; s < 2; ++s) {
+		abortRecording(s);
 		initSide(s);
-	timeSeconds = 0.f;
-	status = SpectralStatus();
-	for (int s = 0; s < 2; ++s) {
 		pendingClock[s] = false;
-		pendingManual[s] = false;
+		pendingExternal[s] = false;
 		pendingTapPeriod[s] = 0.f;
+		deleteRequest[s] = -1;
 	}
+	status = SpectralStatus();
 }
 
-void SpectralEngine::makeDefaultArrays() {
-	fillDefaultArray(defaultTemplate);
-	for (int s = 0; s < 2; ++s) {
-		for (int slot = 0; slot < SLOTS; ++slot) {
-			arrays[s][slot].data = defaultTemplate.data;
-			arrays[s][slot].count = defaultTemplate.count;
-			arrays[s][slot].user = false;
-			arrays[s][slot].dirty = false;
-		}
-	}
-	arraysReady = true;
+float SpectralEngine::evenDetune(int md, float knob, float cv, bool cvConnected) {
+	// The In knob is an attenuator. Unpatched, the jack is normalled to a
+	// fixed offset: Array mode detunes the Even harmonics down (to an octave
+	// at full), Noise and Chaos detune the Even sine up. Patched, the knob
+	// scales the CV at 1 V/oct.
+	knob = clampf(knob, 0.f, 1.f);
+	if (md == SPECTRAL_LIVE)
+		return 0.f;
+	if (cvConnected)
+		return clampf(knob * spectralFinite(cv), -4.f, 4.f);
+	return md == SPECTRAL_ARRAY ? -knob : knob;
 }
 
-void SpectralEngine::makeDefaultArray(int side, int slot) {
-	if (slot < 0 || slot >= SLOTS)
-		return;
-	if (defaultTemplate.count == 0)
-		fillDefaultArray(defaultTemplate);
-	arrays[side][slot].data = defaultTemplate.data;
-	arrays[side][slot].count = defaultTemplate.count;
-	arrays[side][slot].user = false;
-	arrays[side][slot].dirty = true;
+float SpectralEngine::liveGain(float knob) {
+	// Attenuator with gain: silent at 0, unity at noon, +12 dB at full.
+	knob = clampf(knob, 0.f, 1.f);
+	return 4.f * knob * knob;
 }
 
-void SpectralEngine::deleteArray(int side, int slot) {
-	makeDefaultArray(side, slot);
-}
-
-void SpectralEngine::loadArray(int side, int slot, const float* data, int count) {
-	if (slot < 0 || slot >= SLOTS)
-		return;
-	if (!data || count <= 0) {
-		makeDefaultArray(side, slot);
-		return;
-	}
-	count = std::min(count, SPECTRAL_MAX_SPECTRA);
-	SpectralArray& a = arrays[side][slot];
-	std::fill(a.data.begin(), a.data.end(), 0.f);
-	for (int i = 0; i < count; ++i)
-		for (int n = 0; n < SPECTRAL_PARTIALS; ++n)
-			a.frame(i)[n] = data[i * SPECTRAL_PARTIALS + n];
-	a.count = count;
-	a.user = true;
-	a.dirty = false;
-}
-
-int SpectralEngine::copyArray(int side, int slot, float* data, int maxFrames) const {
-	if (slot < 0 || slot >= SLOTS || !data)
+int SpectralEngine::tuningFor(float fA, float fB) {
+	if (!(fA > 1.f) || !(fB > 1.f))
 		return 0;
-	const SpectralArray& a = arrays[side][slot];
-	int n = std::min(a.count, std::min(maxFrames, SPECTRAL_MAX_SPECTRA));
-	for (int i = 0; i < n; ++i)
-		for (int k = 0; k < SPECTRAL_PARTIALS; ++k)
-			data[i * SPECTRAL_PARTIALS + k] = a.frame(i)[k];
-	return n;
+	float cents = 1200.f * std::log2(fB / fA);
+	cents = std::fmod(cents, 1200.f);
+	if (cents < 0.f)
+		cents += 1200.f;
+	auto dist = [&](float target) {
+		float d = std::fabs(cents - target);
+		return std::min(d, 1200.f - d);
+	};
+	// Unison/octave, fifth, fourth.
+	const float green[3] = {0.f, 701.955f, 498.045f};
+	// Major third (5:4) and major sixth (5:3).
+	const float red[2] = {386.314f, 884.359f};
+	for (float t : green)
+		if (dist(t) <= TUNING_CENTS)
+			return 1;
+	for (float t : red)
+		if (dist(t) <= TUNING_CENTS)
+			return 2;
+	return 0;
 }
 
-void SpectralEngine::clockEdge(int side, bool fromInput) {
-	if (side < 0 || side > 1)
-		return;
-	pendingClock[side] = true;
-	pendingClockFromInput[side] = fromInput;
-}
-
-void SpectralEngine::manualClock(int side) {
-	if (side < 0 || side > 1)
-		return;
-	pendingManual[side] = true;
+void SpectralEngine::clockEdge(int side, bool manual) {
+	if (side == 0 || side == 1) {
+		pendingClock[side] = true;
+		if (!manual)
+			pendingExternal[side] = true;
+	}
 }
 
 void SpectralEngine::tapTempo(int side, float periodSeconds) {
-	if (side < 0 || side > 1)
-		return;
-	if (periodSeconds > 0.01f)
+	if ((side == 0 || side == 1) && periodSeconds > 0.001f && std::isfinite(periodSeconds))
 		pendingTapPeriod[side] = periodSeconds;
 }
 
 bool SpectralEngine::startRecording(int side) {
-	if (side < 0 || side > 1)
-		return false;
-	if (mode[side] != SPECTRAL_SAM)
+	if (side < 0 || side > 1 || mode[side] != SPECTRAL_LIVE)
 		return false;
 	Side& sd = sides[side];
 	if (sd.recording)
 		return true;
 	sd.recording = true;
-	sd.recordClocked = sd.clockConnected && (timeSeconds - sd.lastClockTime < 3.f);
+	sd.finalizePending = false;
+	sd.recordClocked = (sampleCounter - sd.lastClock) < (int64_t) (kAutoClockWindow * sampleRate);
 	sd.recordCount = 0;
 	sd.recordSlot = arraySlot[side];
 	sd.recordPeak = 0.f;
-	sd.recordTimer = 0.001;
+	sd.recordTimer = 0.0;
 	sd.recordTick = false;
-	sd.recordStarted = true;
 	return true;
 }
 
@@ -210,26 +449,43 @@ void SpectralEngine::stopRecording(int side) {
 		finalizeRecording(side);
 }
 
+void SpectralEngine::abortRecording(int side) {
+	Side& sd = sides[side];
+	sd.recording = false;
+	sd.finalizePending = false;
+	sd.recordTick = false;
+	sd.recordCount = 0;
+}
+
 void SpectralEngine::finalizeRecording(int side) {
 	Side& sd = sides[side];
 	if (!sd.recording)
 		return;
-	sd.recording = false;
-	sd.recordTick = false;
 	if (sd.recordCount <= 0) {
-		// Nothing was captured: keep the previous array rather than doing a
-		// large default-table allocation from the audio thread.
+		// Nothing captured: keep the previous array.
+		abortRecording(side);
 		return;
 	}
-	float norm = 0.9f / std::max(sd.recordPeak, 1e-4f);
-	norm = clampf(norm, 0.001f, 100.f);
-	SpectralArray& a = arrays[side][sd.recordSlot];
-	for (int i = 0; i < sd.recordCount; ++i)
-		for (int n = 0; n < SPECTRAL_PARTIALS; ++n)
-			a.frame(i)[n] *= norm;
-	a.count = std::min(sd.recordCount, SPECTRAL_MAX_SPECTRA);
-	a.user = true;
-	a.dirty = true;
+	SpectralArrayData* scratch = bank.scratch(side);
+	scratch->count = std::min(sd.recordCount, SPECTRAL_MAX_SPECTRA);
+	scratch->gain = clampf(0.9f / std::max(sd.recordPeak, 1e-4f), 0.001f, 1000.f);
+	scratch->user = true;
+	if (bank.tryCommitScratch(side, sd.recordSlot, bank.epoch.load(std::memory_order_relaxed))) {
+		abortRecording(side);
+	}
+	else {
+		// The bank is busy (a save or load is copying); retry next sample.
+		sd.finalizePending = true;
+	}
+}
+
+void SpectralEngine::deleteArray(int side, int slot) {
+	if (side < 0 || side > 1 || slot < 0 || slot >= SPECTRAL_SLOTS)
+		return;
+	if (sides[side].recording && sides[side].recordSlot == slot)
+		abortRecording(side);
+	if (!bank.tryClear(side, slot, bank.epoch.load(std::memory_order_relaxed)))
+		deleteRequest[side] = slot; // retry next sample
 }
 
 float SpectralEngine::rand01(int s) {
@@ -241,178 +497,94 @@ float SpectralEngine::rand01(int s) {
 	return (float) (x & 0x00ffffffu) / 16777215.f;
 }
 
-float SpectralEngine::softClip(float x) {
-	return std::tanh(x);
-}
+// ---------------------------------------------------------------- analysis
 
-float SpectralEngine::polyBlep(float t, float dt) {
-	if (dt <= 0.f)
-		return 0.f;
-	if (t < dt) {
-		float u = t / dt;
-		return u + u - u * u - 1.f;
-	}
-	if (t > 1.f - dt) {
-		float u = (t - 1.f) / dt;
-		return u * u + u + u + 1.f;
-	}
-	return 0.f;
-}
-
-void SpectralEngine::updateAnalyzerCoefficients(int s, float f0, float focus) {
+void SpectralEngine::analyze(int s, float x, float analysisHz) {
 	Side& sd = sides[s];
-	float q = 30.f * std::pow(2.f, -4.f * focus);
-	float attack = 0.0005f + 0.1f * focus * focus;
-	float release = 0.005f + 2.f * focus * focus;
-	sd.envAtt = 1.f - std::exp(-1.f / (attack * sampleRate));
-	sd.envRel = 1.f - std::exp(-1.f / (release * sampleRate));
-	for (int n = 0; n < N; ++n) {
-		float fc = (float) (n + 1) * f0;
-		if (fc >= 0.45f * sampleRate || fc < 5.f) {
-			sd.bandsA1[n] = 0.f;
-			sd.bandsA2[n] = 0.f;
-			sd.bandsA3[n] = 0.f;
-			sd.bandsK[n] = 1.f;
-			continue;
-		}
-		float bw = std::max(fc / q, 2.f);
-		float qeff = fc / bw;
-		float g = std::tan(kPi * fc / sampleRate);
-		float k = 1.f / qeff;
-		float den = 1.f / (1.f + g * (g + k));
-		sd.bandsG[n] = g;
-		sd.bandsK[n] = k;
-		sd.bandsA1[n] = den;
-		sd.bandsA2[n] = g * den;
-		sd.bandsA3[n] = g * g * den;
+	sd.analysisPhase = wrap01(sd.analysisPhase + (double) analysisHz / (double) sampleRate);
+	const double th = kTwoPiD * sd.analysisPhase;
+	const double c1 = std::cos(th), s1 = std::sin(th);
+	double cn = c1, sn = s1;
+	const float a = sd.hetCoef;
+	const int nMax = std::min(N, (int) (0.45f * sampleRate / std::max(analysisHz, 1.f)));
+	for (int n = 0; n < nMax; ++n) {
+		float re = x * (float) cn;
+		float im = -x * (float) sn;
+		// Four one-pole stages per component: selective and still quick.
+		sd.hetRe1[n] += (re - sd.hetRe1[n]) * a;
+		sd.hetIm1[n] += (im - sd.hetIm1[n]) * a;
+		sd.hetRe2[n] += (sd.hetRe1[n] - sd.hetRe2[n]) * a;
+		sd.hetIm2[n] += (sd.hetIm1[n] - sd.hetIm2[n]) * a;
+		sd.hetRe3[n] += (sd.hetRe2[n] - sd.hetRe3[n]) * a;
+		sd.hetIm3[n] += (sd.hetIm2[n] - sd.hetIm3[n]) * a;
+		sd.hetRe4[n] += (sd.hetRe3[n] - sd.hetRe4[n]) * a;
+		sd.hetIm4[n] += (sd.hetIm3[n] - sd.hetIm4[n]) * a;
+		double cNext = cn * c1 - sn * s1;
+		sn = sn * c1 + cn * s1;
+		cn = cNext;
 	}
 }
 
-void SpectralEngine::analyze(int s, float input, float f0, float focus) {
-	Side& sd = sides[s];
-	if (sd.coefCounter-- <= 0) {
-		updateAnalyzerCoefficients(s, f0, focus);
-		sd.coefCounter = 32;
-	}
-	for (int n = 0; n < N; ++n) {
-		Band& b = sd.bands[n];
-		float fc = (float) (n + 1) * f0;
-		if (fc >= 0.45f * sampleRate || fc < 5.f) {
-			b.env *= 0.9995f;
-			sd.spec[n] = b.env;
-			continue;
-		}
-		float v3 = input - b.ic2;
-		float v1 = sd.bandsA1[n] * b.ic1 + sd.bandsA2[n] * v3;
-		float v2 = b.ic2 + sd.bandsA2[n] * b.ic1 + sd.bandsA3[n] * v3;
-		b.ic1 = 2.f * v1 - b.ic1;
-		b.ic2 = 2.f * v2 - b.ic2;
-		float bp = sd.bandsK[n] * v1;
-		float absBp = std::fabs(bp);
-		if (!std::isfinite(absBp))
-			absBp = 0.f;
-		float coeff = absBp > b.env ? sd.envAtt : sd.envRel;
-		b.env += (absBp - b.env) * coeff;
-		if (!std::isfinite(b.env))
-			b.env = 0.f;
-		sd.spec[n] = clampf(b.env, 0.f, 8.f);
-	}
-}
+// ---------------------------------------------------------------- arrays
 
-void SpectralEngine::readArray(int s, float slide, float focus, float* out, float& posOut) {
+void SpectralEngine::readArray(int s, float slide, float focus, float* out) {
 	Side& sd = sides[s];
-	const SpectralArray& a = arrays[s][arraySlot[s]];
-	int count = a.count;
+	const SpectralArrayData* a = bank.get(s, arraySlot[s]);
+	int count = a ? a->count : 0;
 	if (count <= 0) {
 		for (int n = 0; n < N; ++n)
 			out[n] = 0.f;
-		posOut = 0.f;
+		sd.arrayPos = 0.f;
 		return;
 	}
-	float pos = 0.f;
-	if (!planar[s]) {
-		pos = slide * (float) (count - 1) + (float) sd.clockSteps;
-		pos = std::fmod(pos, (float) count);
-		if (pos < 0.f)
-			pos += (float) count;
-		int i0 = (int) std::floor(pos);
-		int i1 = (i0 + 1) % count;
-		float f = pos - (float) i0;
-		const float* f0 = a.frame(i0);
-		const float* f1 = a.frame(i1);
-		for (int n = 0; n < N; ++n)
-			out[n] = f0[n] * (1.f - f) + f1[n] * f;
+	if (sd.clockSteps >= count || sd.clockSteps < 0)
+		sd.clockSteps = ((sd.clockSteps % count) + count) % count;
+	double pos = (double) slide * (double) (count - 1) + (double) sd.clockSteps;
+	if (fineScan[s]) {
+		// Slide selects coarsely through the whole array; Focus moves finely
+		// within a window of about sqrt(count) spectra around it.
+		double span = std::sqrt((double) count);
+		pos += ((double) focus - 0.5) * span;
 	}
-	else {
-		int dim = std::max(1, (int) std::floor(std::sqrt((double) count)));
-		float x = slide * (float) (dim - 1);
-		float y = focus * (float) (dim - 1);
-		float linear = y * (float) dim + x + (float) sd.clockSteps;
-		float span = (float) (dim * dim);
-		linear = std::fmod(linear, span);
-		if (linear < 0.f)
-			linear += span;
-		x = std::fmod(linear, (float) dim);
-		y = std::floor(linear / (float) dim);
-		int x0 = (int) std::floor(x);
-		int y0 = (int) std::floor(y);
-		int x1 = (x0 + 1) % dim;
-		int y1 = std::min(y0 + 1, dim - 1);
-		float fx = x - (float) x0;
-		float fy = y - (float) y0;
-		for (int n = 0; n < N; ++n) {
-			int i00 = std::min(y0 * dim + x0, count - 1);
-			int i10 = std::min(y0 * dim + x1, count - 1);
-			int i01 = std::min(y1 * dim + x0, count - 1);
-			int i11 = std::min(y1 * dim + x1, count - 1);
-			float a0 = a.frame(i00)[n] * (1.f - fx) + a.frame(i10)[n] * fx;
-			float a1 = a.frame(i01)[n] * (1.f - fx) + a.frame(i11)[n] * fx;
-			out[n] = a0 * (1.f - fy) + a1 * fy;
-		}
-		pos = y * (float) dim + x;
+	pos = std::fmod(pos, (double) count);
+	if (pos < 0.0)
+		pos += (double) count;
+	int i0 = (int) pos;
+	if (i0 >= count)
+		i0 = count - 1;
+	int i1 = (i0 + 1) % count;
+	float f = (float) (pos - (double) i0);
+	const float* f0 = a->frame(i0);
+	const float* f1 = a->frame(i1);
+	const float g = a->gain;
+	for (int n = 0; n < N; ++n) {
+		float v = (f0[n] * (1.f - f) + f1[n] * f) * g;
+		out[n] = std::isfinite(v) && v > 0.f ? v : 0.f;
 	}
+	sd.arrayPos = (float) pos;
 
-	// In Linear mode Focus is spectral compression/expansion. In Planar mode
-	// Focus selects the second axis instead.
-	if (!planar[s]) {
-		float gamma = std::pow(2.f, (0.5f - focus) * 2.f);
-		float rms0 = 0.f;
-		for (int n = 0; n < N; ++n)
-			rms0 += out[n] * out[n];
-		float rms1 = 0.f;
-		for (int n = 0; n < N; ++n) {
-			float v = std::max(0.f, out[n]);
-			float c;
-			if (gamma < 1.f)
-				c = v + (std::sqrt(v) - v) * ((1.f - gamma) / 0.5f);
-			else
-				c = v + (v * v - v) * (gamma - 1.f);
-			out[n] = std::max(0.f, c);
-			rms1 += out[n] * out[n];
+	if (!fineScan[s]) {
+		// Spectral contrast: a power law relative to the frame's loudest
+		// harmonic, then the original RMS is restored, so the effect does not
+		// depend on the frame's level.
+		float gamma = std::exp2((0.5f - focus) * 2.f);
+		if (std::fabs(gamma - 1.f) > 1e-3f) {
+			float pk = 0.f, rms0 = 0.f;
+			for (int n = 0; n < N; ++n) {
+				pk = std::max(pk, out[n]);
+				rms0 += out[n] * out[n];
+			}
+			if (pk > 1e-9f) {
+				float inv = 1.f / pk, rms1 = 0.f;
+				for (int n = 0; n < N; ++n) {
+					out[n] = pk * std::pow(out[n] * inv, gamma);
+					rms1 += out[n] * out[n];
+				}
+				float k = std::sqrt((rms0 + 1e-12f) / (rms1 + 1e-12f));
+				for (int n = 0; n < N; ++n)
+					out[n] *= k;
+			}
 		}
-		float scale = std::sqrt((rms0 + 1e-9f) / (rms1 + 1e-9f));
-		for (int n = 0; n < N; ++n)
-			out[n] *= scale;
-	}
-	posOut = pos;
-}
-
-float SpectralEngine::updateCV(int s, int sm, float dt) {
-	Side& sd = sides[s];
-	sd.cvPhase += sd.cvRateHz * dt;
-	if (sd.cvPhase >= 1.f) {
-		sd.cvPhase -= std::floor(sd.cvPhase);
-		sd.randStep = rand01(s);
-		sd.randTarget = rand01(s);
-	}
-	float smoothCoeff = 1.f - std::exp(-1.f / (0.05f * sampleRate));
-	sd.randSmooth += (sd.randTarget - sd.randSmooth) * smoothCoeff;
-	switch (sm) {
-		case SPECTRAL_SUB_STEPPED: return sd.randStep;
-		case SPECTRAL_SUB_SMOOTH: return sd.randSmooth;
-		case SPECTRAL_SUB_TRIANGLE: return 1.f - std::fabs(2.f * sd.cvPhase - 1.f);
-		case SPECTRAL_SUB_RAMP: return sd.cvPhase;
-		default: return 0.f;
 	}
 }
 
@@ -420,247 +592,445 @@ void SpectralEngine::captureSpectrum(int s, float partials) {
 	Side& sd = sides[s];
 	if (sd.recordCount >= SPECTRAL_MAX_SPECTRA)
 		return;
-	SpectralArray& a = arrays[s][sd.recordSlot];
-	float* dst = a.frame(sd.recordCount);
-	float peak = 0.f;
+	float* dst = bank.scratch(s)->frame(sd.recordCount);
+	float energy = 0.f;
 	for (int n = 0; n < N; ++n) {
 		float g = sd.spec[n] * spectralPartialGain(n, partials);
 		dst[n] = g;
-		peak += g * g;
+		energy += g * g;
 	}
-	sd.recordPeak = std::max(sd.recordPeak, std::sqrt(peak));
+	sd.recordPeak = std::max(sd.recordPeak, std::sqrt(energy));
 	sd.recordCount++;
 }
 
-void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, float fmDepth,
-	float fmMod, bool syncOdd, bool syncEven, SpectralOutputs& out) {
+// ---------------------------------------------------------------- Sub/CV
+
+float SpectralEngine::updateCV(int s, float dt) {
 	Side& sd = sides[s];
-	const float dt = 1.f / sampleRate;
-	const int md = mode[s];
-	if (md != sd.lastMode) {
-		for (int n = 0; n < N; ++n)
-			sd.spec[n] = 0.f;
-		sd.lastMode = md;
-	}
-
-	if (sd.recording && md != SPECTRAL_SAM)
-		finalizeRecording(s);
-	if (sd.recording && sd.recordSlot != arraySlot[s])
-		finalizeRecording(s);
-
-	float input = c.audioIn[s];
-	if (!std::isfinite(input))
-		input = 0.f;
-	float fEven = f0;
-	float detune = 0.f;
-
-	if (md == SPECTRAL_SAM) {
-		// In SAM the In jack is the audio input. The knob is the input gain;
-		// there is no separate CV to modulate it. Full scale is +6 dB so line
-		// and modular sources both have usable range.
-		float gain = c.inLevel[s] * 2.f;
-		input *= gain;
-		float analysisHz = spectralNoteToHz(c.slide[s], 0.f, 0.f);
-		analysisHz = clampf(analysisHz, 5.f, 0.45f * sampleRate);
-		analyze(s, input, analysisHz, c.focus[s]);
-	}
-	else {
-		detune = c.inLevel[s];
-		if (c.inCvConnected[s])
-			detune *= c.inCv[s] / 5.f;
-		detune = clampf(detune, -2.f, 2.f);
-		fEven = f0 * std::pow(2.f, detune);
-		if (md == SPECTRAL_SAO) {
-			float pos;
-			readArray(s, c.slide[s], c.focus[s], sd.spec, pos);
-			sd.arrayPos = pos;
+	const int sm = subMode[s];
+	// Clocked if an edge arrived within about two periods; otherwise free-run.
+	bool clocked = sd.cvLastEdge >= 0 &&
+		(double) (sampleCounter - sd.cvLastEdge) < 2.0 * (double) sampleRate / std::max(0.125f, sd.cvRateHz);
+	sd.cvPhase += (double) sd.cvRateHz * dt;
+	if (sd.cvPhase >= 1.0) {
+		sd.cvPhase -= std::floor(sd.cvPhase);
+		if (clocked)
+			sd.cvPhase = std::min(sd.cvPhase, 0.999999);
+		else {
+			sd.randStep = rand01(s);
+			sd.randTarget = rand01(s);
 		}
 	}
-
-	if (syncOdd) {
-		sd.phaseOdd = 0.f;
-		sd.cleanPhase = 0.f;
-		sd.subPhase = 0.f;
-		sd.pairOdd = 0.f;
+	float smoothCoeff = 1.f - std::exp(-dt * std::max(1.f, 4.f * sd.cvRateHz));
+	sd.randSmooth += (sd.randTarget - sd.randSmooth) * smoothCoeff;
+	switch (sm) {
+		case SPECTRAL_SUB_STEPPED: return sd.randStep;
+		case SPECTRAL_SUB_SMOOTH: return sd.randSmooth;
+		case SPECTRAL_SUB_TRIANGLE: return (float) (1.0 - std::fabs(2.0 * sd.cvPhase - 1.0));
+		case SPECTRAL_SUB_RAMP: return (float) sd.cvPhase;
+		default: return 0.f;
 	}
-	if (syncEven) {
-		sd.phaseEven = 0.f;
-		sd.pairEven = 0.f;
-	}
+}
 
+// ---------------------------------------------------------------- synthesis
+
+float SpectralEngine::bankSum(const Side& sd, double phase, int parity, float fBank, float fmCycles, float dev, float fmHz) const {
+	// Sum of the odd (parity 1) or even (parity 2) harmonics of the current
+	// spectrum, by a Chebyshev recurrence in steps of two harmonics. Each
+	// harmonic fades out as its peak instantaneous frequency (including the
+	// FM deviation and modulator sidebands) approaches Nyquist.
+	const double th = kTwoPiD * (phase + (double) fmCycles);
+	const double c2 = std::cos(2.0 * th);
+	double sPrev, sCur;
+	if (parity == 1) {
+		sCur = std::sin(th);
+		sPrev = -sCur;
+	}
+	else {
+		sPrev = 0.0;
+		sCur = std::sin(2.0 * th);
+	}
+	const float top = 0.48f * sampleRate;
+	const float fadeW = 0.06f * sampleRate;
+	const float perN = std::fabs(fBank) + dev;
+	double sum = 0.0;
+	for (int n = parity; n <= N; n += 2) {
+		float fmax = (float) n * perN + fmHz;
+		if (fmax >= top)
+			break;
+		float g = sd.spec[n - 1] * sd.pg[n - 1];
+		float taper = (top - fmax) / fadeW;
+		if (taper < 1.f)
+			g *= taper;
+		sum += (double) g * sCur;
+		double sNext = 2.0 * c2 * sCur - sPrev;
+		sPrev = sCur;
+		sCur = sNext;
+	}
+	return (float) sum;
+}
+
+float SpectralEngine::bankDerivative(const Side& sd, double phase, int parity, float fBank, float fmCycles, float dev, float fmHz, int order) const {
+	// Order 1: sum g n 2pi cos(n th). Order 2: -sum g (n 2pi)^2 sin(n th).
+	const double th = kTwoPiD * (phase + (double) fmCycles);
+	const double c2 = std::cos(2.0 * th);
+	double prev, cur;
+	if (order == 1) {
+		if (parity == 1) {
+			cur = std::cos(th);
+			prev = cur;
+		}
+		else {
+			prev = 1.0;
+			cur = std::cos(2.0 * th);
+		}
+	}
+	else {
+		if (parity == 1) {
+			cur = std::sin(th);
+			prev = -cur;
+		}
+		else {
+			prev = 0.0;
+			cur = std::sin(2.0 * th);
+		}
+	}
+	const float top = 0.48f * sampleRate;
+	const float fadeW = 0.06f * sampleRate;
+	const float perN = std::fabs(fBank) + dev;
+	double sum = 0.0;
+	for (int n = parity; n <= N; n += 2) {
+		float fmax = (float) n * perN + fmHz;
+		if (fmax >= top)
+			break;
+		float g = sd.spec[n - 1] * sd.pg[n - 1];
+		float taper = (top - fmax) / fadeW;
+		if (taper < 1.f)
+			g *= taper;
+		double w = kTwoPiD * (double) n;
+		sum += (double) g * (order == 1 ? w : -w * w) * cur;
+		double next = 2.0 * c2 * cur - prev;
+		prev = cur;
+		cur = next;
+	}
+	return (float) sum;
+}
+
+void SpectralEngine::controlBlock(int s, float f0, const SpectralControls& c) {
+	Side& sd = sides[s];
+	const int md = mode[s];
+	// Partials gains.
+	if (std::fabs(c.partials[s] - sd.lastPartials) > 1e-5f) {
+		sd.lastPartials = c.partials[s];
+		for (int n = 0; n < N; ++n)
+			sd.pg[n] = spectralPartialGain(n, c.partials[s]);
+	}
+	if (md == SPECTRAL_LIVE) {
+		float analysisHz = clampf(spectralNoteToHz(c.slide[s], 0.f, 0.f), 5.f, 0.45f * sampleRate);
+		float focus = clampf(c.focus[s], 0.f, 1.f);
+		// Focus widens each harmonic's capture band (relative to the
+		// harmonic spacing) and slows its envelope.
+		float bw = analysisHz * ANALYSIS_BW_MIN * std::exp2(ANALYSIS_BW_OCT * focus);
+		sd.hetCoef = 1.f - std::exp(-kTwoPi * bw / sampleRate);
+		float attack = 0.001f * std::exp2(5.f * focus);
+		float release = 0.005f * std::exp2(8.f * focus);
+		float blockDt = (float) BLOCK / sampleRate;
+		sd.envAtt = 1.f - std::exp(-blockDt / attack);
+		sd.envRel = 1.f - std::exp(-blockDt / release);
+		int nMax = std::min(N, (int) (0.45f * sampleRate / analysisHz));
+		for (int n = 0; n < N; ++n) {
+			float amp = 0.f;
+			if (n < nMax) {
+				float re = sd.hetRe4[n], im = sd.hetIm4[n];
+				amp = 2.f * std::sqrt(re * re + im * im);
+			}
+			if (!std::isfinite(amp))
+				amp = 0.f;
+			float coeff = amp > sd.env[n] ? sd.envAtt : sd.envRel;
+			sd.env[n] += (amp - sd.env[n]) * coeff;
+			sd.specTarget[n] = clampf(sd.env[n] * kLiveScale, 0.f, 4.f);
+		}
+		status.analysisHz[s] = analysisHz;
+	}
+	else if (md == SPECTRAL_ARRAY) {
+		readArray(s, clampf(c.slide[s], 0.f, 1.f), clampf(c.focus[s], 0.f, 1.f), sd.specTarget);
+	}
+	else {
+		for (int n = 0; n < N; ++n)
+			sd.specTarget[n] = 0.f;
+	}
+	const float inv = 1.f / (float) BLOCK;
+	for (int n = 0; n < N; ++n)
+		sd.specStep[n] = (sd.specTarget[n] - sd.spec[n]) * inv;
+	(void) f0;
+}
+
+void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, float fmDepth, float fmHz,
+	float fmMod, bool syncOdd, float syncFracOdd, bool syncEven, float syncFracEven, SpectralOutputs& out) {
+	Side& sd = sides[s];
+	const float dt = 1.f / sampleRate;
+
+	// ---- Mode changes: fade out, switch, fade back in.
+	if (sd.pendingMode < 0 && mode[s] != sd.lastMode) {
+		if (sd.lastMode < 0) {
+			sd.lastMode = mode[s];
+		}
+		else {
+			sd.pendingMode = mode[s];
+		}
+	}
+	const float fadeStep = dt / kModeFadeSeconds;
+	if (sd.pendingMode >= 0) {
+		sd.modeFade -= fadeStep;
+		if (sd.modeFade <= 0.f) {
+			sd.modeFade = 0.f;
+			int md = sd.pendingMode;
+			sd.pendingMode = -1;
+			sd.lastMode = md;
+			for (int n = 0; n < N; ++n) {
+				sd.spec[n] = sd.specTarget[n] = sd.specStep[n] = 0.f;
+				sd.hetRe1[n] = sd.hetIm1[n] = sd.hetRe2[n] = sd.hetIm2[n] = 0.f;
+				sd.hetRe3[n] = sd.hetIm3[n] = sd.hetRe4[n] = sd.hetIm4[n] = 0.f;
+				sd.env[n] = 0.f;
+			}
+			sd.noiseLp = sd.noiseHp = 0.f;
+			sd.chaosA = sd.chaosB = sd.chaosC = sd.chaosD = 0.f;
+			sd.blockCounter = 0;
+		}
+	}
+	else if (sd.modeFade < 1.f) {
+		sd.modeFade = std::min(1.f, sd.modeFade + fadeStep);
+	}
+	const int md = sd.lastMode;
+
+	if (sd.recording && (md != SPECTRAL_LIVE || sd.recordSlot != arraySlot[s]))
+		finalizeRecording(s);
+	if (sd.finalizePending)
+		finalizeRecording(s);
+
+	// ---- Inputs.
+	float input = spectralFinite(c.audioIn[s]);
+	float detune = evenDetune(md, c.inLevel[s], c.inCv[s], c.inCvConnected[s]);
+	float fEven = f0 * std::exp2(detune);
 	sd.f0 = f0;
-	sd.detune = detune;
-	sd.wrapOdd = false;
-	sd.wrapEven = false;
+	sd.fEven = fEven;
 
+	if (md == SPECTRAL_LIVE) {
+		float analysisHz = clampf(spectralNoteToHz(clampf(c.slide[s], 0.f, 1.f), 0.f, 0.f), 5.f, 0.45f * sampleRate);
+		analyze(s, input * liveGain(c.inLevel[s]), analysisHz);
+	}
+
+	if (sd.blockCounter-- <= 0) {
+		sd.blockCounter = BLOCK - 1;
+		controlBlock(s, f0, c);
+	}
+	for (int n = 0; n < N; ++n)
+		sd.spec[n] += sd.specStep[n];
+
+	// ---- Phases. The core (Sine/Sub) is never modulated or synced.
+	const double incCore = (double) f0 * dt;
+	sd.corePhase = wrap01(sd.corePhase + incCore);
+	sd.subPhase = wrap01(sd.subPhase + 0.5 * incCore);
+
+	// Noise: the banks' instantaneous frequency is modulated by filtered noise.
+	float noiseOffset = 0.f;
+	float noiseAm = 1.f;
 	if (md == SPECTRAL_NOISE) {
 		float white = rand01(s) * 2.f - 1.f;
-		float lpHz = clampf(20.f * std::pow(2.f, c.slide[s] * 10.f), 20.f, 0.45f * sampleRate);
-		float hpHz = clampf(20.f * std::pow(2.f, c.focus[s] * 10.f), 20.f, 0.45f * sampleRate);
+		float lpHz = clampf(20.f * std::exp2(clampf(c.slide[s], 0.f, 1.f) * 10.f), 20.f, 0.45f * sampleRate);
+		float hpHz = clampf(20.f * std::exp2(clampf(c.focus[s], 0.f, 1.f) * 10.f), 20.f, 0.45f * sampleRate);
 		float lpA = 1.f - std::exp(-kTwoPi * lpHz / sampleRate);
 		float hpA = 1.f - std::exp(-kTwoPi * hpHz / sampleRate);
 		sd.noiseLp += (white - sd.noiseLp) * lpA;
-		sd.noiseHp += (white - sd.noiseHp) * hpA;
-		float noise = (white - sd.noiseHp) * 0.8f;
-		float depth = c.partials[s] * c.partials[s];
-		float fOdd = std::max(0.01f, f0 * (1.f + noise * depth * 0.5f));
-		float fNoiseEven = std::max(0.01f, fEven * (1.f + noise * depth * 0.5f));
-		sd.phaseOdd += fOdd * dt;
-		if (sd.phaseOdd >= 1.f) {
-			sd.phaseOdd -= std::floor(sd.phaseOdd);
-			sd.wrapOdd = true;
-		}
-		sd.phaseEven += fNoiseEven * dt;
-		if (sd.phaseEven >= 1.f) {
-			sd.phaseEven -= std::floor(sd.phaseEven);
-			sd.wrapEven = true;
-		}
-		sd.cleanPhase += f0 * dt;
-		if (sd.cleanPhase >= 1.f)
-			sd.cleanPhase -= std::floor(sd.cleanPhase);
-		float fmOffset = fmDepth * fmMod * kFmCycles;
-		out.odd[s] = std::sin(kTwoPi * (sd.phaseOdd + fmOffset)) * 0.7f;
-		out.even[s] = std::sin(kTwoPi * (sd.phaseEven + fmOffset)) * 0.7f;
+		sd.noiseHp += (sd.noiseLp - sd.noiseHp) * hpA;
+		float band = sd.noiseLp - sd.noiseHp;
+		// Scale so a full-band noise has unit RMS at any sample rate; a
+		// narrower band is proportionally quieter, so Slide CCW and Focus CW
+		// narrow the sidebands.
+		float norm = std::sqrt(3.f * sampleRate / (3.14159265f * 20000.f));
+		band = clampf(band * norm, -4.f, 4.f);
+		float p = clampf(c.partials[s], 0.f, 1.f);
+		float dev = p * p * (NOISE_DEV_REL * f0 + NOISE_DEV_HZ);
+		noiseOffset = band * dev;
+		noiseAm = 1.f + 0.5f * p * band;
 	}
-	else if (md == SPECTRAL_CHAOS) {
-		float ratio = 1.f + 15.f * c.focus[s] * c.focus[s];
-		sd.phaseOdd += f0 * dt;
-		if (sd.phaseOdd >= 1.f) {
-			sd.phaseOdd -= std::floor(sd.phaseOdd);
-			sd.wrapOdd = true;
-		}
-		sd.phaseEven += fEven * dt;
-		if (sd.phaseEven >= 1.f) {
-			sd.phaseEven -= std::floor(sd.phaseEven);
-			sd.wrapEven = true;
-		}
-		sd.pairOdd += f0 * ratio * dt;
-		if (sd.pairOdd >= 1.f)
-			sd.pairOdd -= std::floor(sd.pairOdd);
-		sd.pairEven += fEven * ratio * dt;
-		if (sd.pairEven >= 1.f)
-			sd.pairEven -= std::floor(sd.pairEven);
-		sd.cleanPhase += f0 * dt;
-		if (sd.cleanPhase >= 1.f)
-			sd.cleanPhase -= std::floor(sd.cleanPhase);
-		float p = c.partials[s];
-		float fmOffset = fmDepth * fmMod * kFmCycles;
-		float s1 = std::sin(kTwoPi * sd.pairOdd);
-		float s2 = std::sin(kTwoPi * sd.pairEven);
-		float m1 = std::sin(kTwoPi * (sd.phaseOdd + fmOffset + p * 0.5f * s1));
-		float m2 = std::sin(kTwoPi * (sd.phaseEven + fmOffset + p * 0.5f * s2));
-		float fb = c.slide[s];
+
+	// FM index: lightly smoothed so index changes do not zipper.
+	sd.fmIndex += (fmDepth - sd.fmIndex) * (1.f - std::exp(-dt / 0.004f));
+	const float fmCycles = sd.fmIndex * FM_CYCLES * fmMod;
+	const float devFm = std::fabs(sd.fmIndex) * FM_CYCLES * kTwoPi * fmHz;
+
+	double incOdd = (double) (f0 + noiseOffset) * dt;
+	double incEven = (double) (fEven + noiseOffset * (fEven / std::max(f0, 1e-3f))) * dt;
+	double newOdd = sd.phaseOdd + incOdd;
+	double newEven = sd.phaseEven + incEven;
+	// Wrap detection for the other side's sync (fraction of a sample since the wrap).
+	sd.wrapOdd = newOdd >= 1.0;
+	sd.wrapEven = newEven >= 1.0;
+	sd.wrapFracOdd = sd.wrapOdd && incOdd > 0.0 ? (float) ((newOdd - 1.0) / incOdd) : 0.f;
+	sd.wrapFracEven = sd.wrapEven && incEven > 0.0 ? (float) ((newEven - 1.0) / incEven) : 0.f;
+	newOdd = wrap01(newOdd);
+	newEven = wrap01(newEven);
+	// Hard sync (side B): restart at the sub-sample position of A's wrap.
+	double syncedOdd = syncOdd ? wrap01((double) clampf(syncFracOdd, 0.f, 1.f) * incOdd) : newOdd;
+	double syncedEven = syncEven ? wrap01((double) clampf(syncFracEven, 0.f, 1.f) * incEven) : newEven;
+
+	float oddV = 0.f, evenV = 0.f;
+	// Sync discontinuities: jumps in value, slope (per sample) and curvature.
+	float oddJ[3] = {0.f, 0.f, 0.f}, evenJ[3] = {0.f, 0.f, 0.f};
+	if (md == SPECTRAL_CHAOS) {
+		sd.phaseOdd = syncedOdd;
+		sd.phaseEven = syncedEven;
+		float ratio = 1.f + 15.f * clampf(c.focus[s], 0.f, 1.f) * clampf(c.focus[s], 0.f, 1.f);
+		sd.pairOdd = wrap01(sd.pairOdd + (double) (f0 * ratio) * dt);
+		sd.pairEven = wrap01(sd.pairEven + (double) (fEven * ratio) * dt);
+		float p = clampf(c.partials[s], 0.f, 1.f);
+		float s1 = std::sin(kTwoPi * (float) sd.pairOdd);
+		float s2 = std::sin(kTwoPi * (float) sd.pairEven);
+		float m1 = std::sin(kTwoPi * ((float) sd.phaseOdd + fmCycles + p * 0.5f * s1));
+		float m2 = std::sin(kTwoPi * ((float) sd.phaseEven + fmCycles + p * 0.5f * s2));
+		float fb = clampf(c.slide[s], 0.f, 1.f);
 		float c1 = std::tanh(sd.chaosA + fb * (m2 + 0.5f * sd.chaosC));
 		float c2 = std::tanh(sd.chaosB + fb * (m1 + 0.5f * sd.chaosD));
 		float c3 = std::tanh(sd.chaosC + fb * (s1 + 0.4f * c1));
 		float c4 = std::tanh(sd.chaosD + fb * (s2 + 0.4f * c2));
-		sd.chaosA = 0.995f * c1;
-		sd.chaosB = 0.995f * c2;
-		sd.chaosC = 0.995f * c3;
-		sd.chaosD = 0.995f * c4;
-		out.odd[s] = softClip(0.5f * (m1 + 0.5f * s1 + 0.35f * c1));
-		out.even[s] = softClip(0.5f * (m2 + 0.5f * s2 + 0.35f * c2));
+		const float leak = std::exp(-CHAOS_LEAK_PER_S * dt);
+		sd.chaosA = leak * c1;
+		sd.chaosB = leak * c2;
+		sd.chaosC = leak * c3;
+		sd.chaosD = leak * c4;
+		oddV = 0.75f * (m1 + 0.5f * s1 + 0.35f * c1);
+		evenV = 0.75f * (m2 + 0.5f * s2 + 0.35f * c2);
+	}
+	else if (md == SPECTRAL_NOISE) {
+		auto sine = [&](double ph, float inc, float out[3]) {
+			float th = kTwoPi * ((float) ph + fmCycles);
+			float w = kTwoPi * inc;
+			out[0] = noiseAm * std::sin(th);
+			out[1] = noiseAm * w * std::cos(th);
+			out[2] = -noiseAm * w * w * std::sin(th);
+		};
+		float nO[3], nE[3];
+		sine(syncedOdd, (float) incOdd, nO);
+		sine(syncedEven, (float) incEven, nE);
+		oddV = nO[0];
+		evenV = nE[0];
+		// Jumps are measured at the instant of the reset.
+		if (syncOdd) {
+			float a[3], b[3];
+			sine(0.0, (float) incOdd, a);
+			sine(wrap01(newOdd - (double) syncFracOdd * incOdd), (float) incOdd, b);
+			for (int k = 0; k < 3; ++k)
+				oddJ[k] = a[k] - b[k];
+		}
+		if (syncEven) {
+			float a[3], b[3];
+			sine(0.0, (float) incEven, a);
+			sine(wrap01(newEven - (double) syncFracEven * incEven), (float) incEven, b);
+			for (int k = 0; k < 3; ++k)
+				evenJ[k] = a[k] - b[k];
+		}
+		sd.phaseOdd = syncedOdd;
+		sd.phaseEven = syncedEven;
 	}
 	else {
-		sd.phaseOdd += f0 * dt;
-		if (sd.phaseOdd >= 1.f) {
-			sd.phaseOdd -= std::floor(sd.phaseOdd);
-			sd.wrapOdd = true;
-		}
-		sd.phaseEven += fEven * dt;
-		if (sd.phaseEven >= 1.f) {
-			sd.phaseEven -= std::floor(sd.phaseEven);
-			sd.wrapEven = true;
-		}
-		sd.cleanPhase += f0 * dt;
-		if (sd.cleanPhase >= 1.f)
-			sd.cleanPhase -= std::floor(sd.cleanPhase);
-
-		if (std::fabs(c.partials[s] - sd.lastPartials) > 1e-4f) {
-			sd.lastPartials = c.partials[s];
-			for (int n = 0; n < N; ++n)
-				sd.pg[n] = spectralPartialGain(n, c.partials[s]);
-		}
-
-		float fmCycles = fmDepth * fmMod * kFmCycles;
-		float bandLimit = 1.f + std::fabs(fmDepth) * kFmCycles;
-		float maxF = std::max(f0, fEven) * bandLimit;
-		float oddSum = 0.f;
-		float evenSum = 0.f;
-		for (int n = 1; n <= N; ++n) {
-			if ((float) n * maxF >= 0.45f * sampleRate)
-				break;
-			float g = sd.spec[n - 1] * sd.pg[n - 1];
-			if (g < 1e-6f)
-				continue;
-			float phO = (float) n * (sd.phaseOdd + fmCycles);
-			float phE = (float) n * (sd.phaseEven + fmCycles);
-			if (n & 1)
-				oddSum += std::sin(kTwoPi * phO) * g;
-			else
-				evenSum += std::sin(kTwoPi * phE) * g;
-		}
-		out.odd[s] = softClip(oddSum * 0.5f);
-		out.even[s] = softClip(evenSum * 0.5f);
+		const float devEven = devFm * (fEven / std::max(f0, 1e-3f));
+		oddV = BANK_GAIN * bankSum(sd, syncedOdd, 1, f0, fmCycles, devFm, fmHz);
+		evenV = BANK_GAIN * bankSum(sd, syncedEven, 2, fEven, fmCycles, devEven, fmHz);
+		// Jumps are measured at the instant of the reset: the new phase is 0
+		// there, the old waveform would have been d samples earlier on.
+		auto jumps = [&](double oldPh, int parity, float fBank, float dev, float inc, float J[3]) {
+			J[0] = BANK_GAIN * (bankSum(sd, 0.0, parity, fBank, fmCycles, dev, fmHz) -
+				bankSum(sd, oldPh, parity, fBank, fmCycles, dev, fmHz));
+			J[1] = BANK_GAIN * inc * (bankDerivative(sd, 0.0, parity, fBank, fmCycles, dev, fmHz, 1) -
+				bankDerivative(sd, oldPh, parity, fBank, fmCycles, dev, fmHz, 1));
+			J[2] = BANK_GAIN * inc * inc * (bankDerivative(sd, 0.0, parity, fBank, fmCycles, dev, fmHz, 2) -
+				bankDerivative(sd, oldPh, parity, fBank, fmCycles, dev, fmHz, 2));
+		};
+		if (syncOdd)
+			jumps(wrap01(newOdd - (double) syncFracOdd * incOdd), 1, f0, devFm, (float) incOdd, oddJ);
+		if (syncEven)
+			jumps(wrap01(newEven - (double) syncFracEven * incEven), 2, fEven, devEven, (float) incEven, evenJ);
+		sd.phaseOdd = syncedOdd;
+		sd.phaseEven = syncedEven;
 	}
 
-	if (md == SPECTRAL_SAM || md == SPECTRAL_SAO) {
-		sd.subPhase += f0 * 0.5f * dt;
-		if (sd.subPhase >= 1.f)
-			sd.subPhase -= std::floor(sd.subPhase);
-	}
-	else {
-		sd.subPhase += f0 * 0.5f * dt;
-		if (sd.subPhase >= 1.f)
-			sd.subPhase -= std::floor(sd.subPhase);
-	}
-	out.sine[s] = std::sin(kTwoPi * sd.cleanPhase) * 0.7f;
+	// ---- Odd/Even pass through the sync corrector (a fixed latency of
+	// SyncCorrector::LATENCY samples on every output, so both sides and the
+	// Sine/Sub outputs stay aligned).
+	if (syncOdd)
+		sd.corrOdd.add(clampf(syncFracOdd, 0.f, 0.999999f), oddJ[0], oddJ[1], oddJ[2]);
+	if (syncEven)
+		sd.corrEven.add(clampf(syncFracEven, 0.f, 0.999999f), evenJ[0], evenJ[1], evenJ[2]);
+	oddV = sd.corrOdd.push(oddV);
+	evenV = sd.corrEven.push(evenV);
 
+	out.odd[s] = softClip(oddV) * sd.modeFade;
+	out.even[s] = softClip(evenV) * sd.modeFade;
+	out.sine[s] = sd.delaySine.push(std::sin(kTwoPi * (float) sd.corePhase), SyncCorrector::LATENCY);
+
+	// ---- Sub oscillator: A a saw, B a saturated sine, one octave down.
 	float subAudio;
+	const float subInc = 0.5f * f0 * dt;
 	if (s == 0) {
-		float naive = 2.f * sd.subPhase - 1.f;
-		subAudio = (naive - polyBlep(sd.subPhase, f0 * 0.5f * dt)) * 0.7f;
+		float t = (float) sd.subPhase;
+		float naive = 2.f * t - 1.f;
+		float blep = 0.f;
+		if (subInc > 0.f) {
+			if (t < subInc) {
+				float u = t / subInc;
+				blep = u + u - u * u - 1.f;
+			}
+			else if (t > 1.f - subInc) {
+				float u = (t - 1.f) / subInc;
+				blep = u * u + u + u + 1.f;
+			}
+		}
+		subAudio = naive - blep;
 	}
 	else {
-		subAudio = std::tanh(2.f * std::sin(kTwoPi * sd.subPhase)) * 0.7f;
+		subAudio = std::tanh(2.f * std::sin(kTwoPi * (float) sd.subPhase)) / std::tanh(2.f);
 	}
 
-	float absIn = std::fabs(c.audioIn[s]);
-	float atk = 1.f - std::exp(-1.f / (0.001f * sampleRate));
-	float rel = 1.f - std::exp(-1.f / (0.12f * sampleRate));
-	sd.ef += (absIn - sd.ef) * (absIn > sd.ef ? atk : rel);
-	if (!std::isfinite(sd.ef))
-		sd.ef = 0.f;
+	// ---- Envelope follower of the In signal (Live mode).
+	{
+		float absIn = std::fabs(input);
+		float atk = 1.f - std::exp(-dt / 0.001f);
+		float rel = 1.f - std::exp(-dt / 0.12f);
+		sd.ef += (absIn - sd.ef) * (absIn > sd.ef ? atk : rel);
+		if (!std::isfinite(sd.ef))
+			sd.ef = 0.f;
+	}
 
-	float cv = updateCV(s, subMode[s], dt);
+	float cv = updateCV(s, dt);
 	bool isCv = false;
 	float subVal = 0.f;
 	float subScale = 5.f;
-	if (subMode[s] == SPECTRAL_SUB_AUTO) {
-		if (md == SPECTRAL_SAM && !samSub[s]) {
-			subVal = sd.ef;
+	const int sm = subMode[s];
+	if (sm == SPECTRAL_SUB_AUTO) {
+		if (md == SPECTRAL_LIVE && !liveSub[s]) {
+			subVal = std::min(sd.ef, 1.f);
 			isCv = true;
-			subScale = 8.f;
+			subScale = EF_SCALE;
 		}
 		else {
 			subVal = subAudio;
-			subScale = 5.f;
 		}
 	}
-	else if (subMode[s] == SPECTRAL_SUB_OSC) {
+	else if (sm == SPECTRAL_SUB_OSC) {
 		subVal = subAudio;
-		subScale = 5.f;
 	}
 	else {
 		subVal = cv;
 		isCv = true;
-		subScale = 10.f;
+		subScale = kCvScale;
 	}
-	out.sub[s] = subVal;
+	out.sub[s] = sd.delaySub.push(subVal, SyncCorrector::LATENCY);
 	out.subIsCv[s] = isCv;
 	out.subScale[s] = subScale;
 
-	if (sd.recording) {
+	// ---- Array capture (Live mode).
+	if (sd.recording && !sd.finalizePending) {
 		if (sd.recordClocked) {
 			if (sd.recordTick) {
 				captureSpectrum(s, c.partials[s]);
@@ -669,134 +1039,159 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 		}
 		else {
 			sd.recordTimer += dt;
-			while (sd.recordTimer >= 0.001 && sd.recordCount < SPECTRAL_MAX_SPECTRA) {
+			while (sd.recordTimer >= kCaptureSeconds && sd.recordCount < SPECTRAL_MAX_SPECTRA) {
 				captureSpectrum(s, c.partials[s]);
-				sd.recordTimer -= 0.001;
+				sd.recordTimer -= kCaptureSeconds;
 			}
 		}
 		if (sd.recordCount >= SPECTRAL_MAX_SPECTRA)
 			finalizeRecording(s);
 	}
+
+	// ---- Recover from any non-finite state instead of latching.
+	double chk = sd.phaseOdd + sd.phaseEven + sd.corePhase + sd.subPhase + sd.pairOdd + sd.pairEven +
+		sd.chaosA + sd.chaosB + sd.chaosC + sd.chaosD + sd.noiseLp + sd.noiseHp;
+	if (!std::isfinite(chk) || !std::isfinite(out.odd[s]) || !std::isfinite(out.even[s])) {
+		sd.phaseOdd = sd.phaseEven = sd.corePhase = sd.subPhase = sd.pairOdd = sd.pairEven = 0.0;
+		sd.chaosA = sd.chaosB = sd.chaosC = sd.chaosD = 0.f;
+		sd.noiseLp = sd.noiseHp = 0.f;
+		sd.corrOdd.reset();
+		sd.corrEven.reset();
+		sd.delaySine.reset();
+		sd.delaySub.reset();
+		for (int n = 0; n < N; ++n) {
+			if (!std::isfinite(sd.spec[n]) || !std::isfinite(sd.env[n])) {
+				sd.spec[n] = sd.specTarget[n] = sd.specStep[n] = sd.env[n] = 0.f;
+				sd.hetRe1[n] = sd.hetIm1[n] = sd.hetRe2[n] = sd.hetIm2[n] = 0.f;
+				sd.hetRe3[n] = sd.hetIm3[n] = sd.hetRe4[n] = sd.hetIm4[n] = 0.f;
+			}
+		}
+		out.odd[s] = out.even[s] = 0.f;
+	}
 }
 
-void SpectralEngine::process(const SpectralControls& c, SpectralOutputs& out) {
+void SpectralEngine::process(const SpectralControls& cIn, SpectralOutputs& out) {
 	if (!prepared)
 		prepare(sampleRate);
 	const float dt = 1.f / sampleRate;
-	timeSeconds += dt;
+	++sampleCounter;
+
+	// Sanitise every control so a NaN can never reach an index or a phase.
+	SpectralControls c = cIn;
+	for (int s = 0; s < 2; ++s) {
+		c.freq[s] = clampf(c.freq[s], 0.f, 1.f);
+		c.fine[s] = clampf(c.fine[s], -1.f, 1.f);
+		c.voct[s] = clampf(spectralFinite(c.voct[s]), -10.f, 10.f);
+		c.slide[s] = clampf(c.slide[s], 0.f, 1.f);
+		c.partials[s] = clampf(c.partials[s], 0.f, 1.f);
+		c.focus[s] = clampf(c.focus[s], 0.f, 1.f);
+		c.inLevel[s] = clampf(c.inLevel[s], 0.f, 1.f);
+		c.inCv[s] = clampf(spectralFinite(c.inCv[s]), -10.f, 10.f);
+		c.audioIn[s] = clampf(spectralFinite(c.audioIn[s]), -4.f, 4.f);
+	}
+	c.fmA = clampf(c.fmA, 0.f, 1.f);
+	c.fmB = clampf(c.fmB, 0.f, 1.f);
 
 	for (int s = 0; s < 2; ++s) {
-		sides[s].clockConnected = c.clockConnected[s];
-		sides[s].clockHigh = c.clock[s] > 1.f;
-		bool edge = pendingClock[s] || pendingManual[s];
-		pendingClock[s] = false;
-		pendingManual[s] = false;
+		Side& sd = sides[s];
+		if (deleteRequest[s] >= 0) {
+			int slot = deleteRequest[s];
+			deleteRequest[s] = -1;
+			deleteArray(s, slot);
+		}
 		if (pendingTapPeriod[s] > 0.f) {
-			sides[s].cvRateHz = clampf(1.f / pendingTapPeriod[s], 0.125f, 20.f);
+			sd.cvRateHz = clampf(1.f / pendingTapPeriod[s], 0.125f, 1000.f);
 			pendingTapPeriod[s] = 0.f;
 		}
-		if (edge) {
-			sides[s].lastClockTime = timeSeconds;
-			bool cvClock = subMode[s] >= SPECTRAL_SUB_STEPPED;
-			if (cvClock) {
-				if (sides[s].cvLastEdge >= 0.f) {
-					float period = timeSeconds - sides[s].cvLastEdge;
-					if (period > 0.01f)
-						sides[s].cvRateHz = clampf(1.f / period, 0.125f, 20.f);
+		if (pendingClock[s]) {
+			pendingClock[s] = false;
+			if (pendingExternal[s])
+				sd.lastClock = sampleCounter;
+			pendingExternal[s] = false;
+			if (subMode[s] >= SPECTRAL_SUB_STEPPED) {
+				// CV modes: the clock sets the rate and restarts the cycle.
+				if (sd.cvLastEdge >= 0) {
+					double period = (double) (sampleCounter - sd.cvLastEdge) / (double) sampleRate;
+					if (period > 0.0005)
+						sd.cvRateHz = clampf((float) (1.0 / period), 0.125f, 1000.f);
 				}
-				sides[s].cvLastEdge = timeSeconds;
+				sd.cvLastEdge = sampleCounter;
+				sd.cvPhase = 0.0;
+				sd.randStep = rand01(s);
+				sd.randTarget = rand01(s);
 			}
-			else if (mode[s] == SPECTRAL_SAO) {
-				sides[s].clockSteps++;
+			else if (mode[s] == SPECTRAL_ARRAY) {
+				// Sub modes: each clock steps the array by one spectrum.
+				const SpectralArrayData* a = bank.get(s, arraySlot[s]);
+				int count = a && a->count > 0 ? a->count : 1;
+				sd.clockSteps = (sd.clockSteps + 1) % count;
 			}
-			if (sides[s].recording && sides[s].recordClocked)
-				sides[s].recordTick = true;
+			if (sd.recording && sd.recordClocked)
+				sd.recordTick = true;
 		}
 	}
 
 	float fA = spectralNoteToHz(c.freq[0], c.fine[0], c.voct[0]);
-	if (lowFreq[0] && mode[0] != SPECTRAL_SAM)
-		fA *= 1.f / kLfDivisor;
+	if (lowFreq[0] && mode[0] != SPECTRAL_LIVE)
+		fA *= 1.f / LF_DIVISOR;
 	float fB;
 	if (followMode != SPECTRAL_FOLLOW_OFF) {
+		// Follow: B's Frequency knob (zero at noon, +-4 octaves) and 1V/oct
+		// offset A's pitch.
 		float offset = (c.freq[1] - 0.5f) * 8.f + c.fine[1] + c.voct[1];
-		fB = fA * std::pow(2.f, offset);
+		fB = fA * std::exp2(offset);
 	}
 	else {
 		fB = spectralNoteToHz(c.freq[1], c.fine[1], c.voct[1]);
-		if (lowFreq[1] && mode[1] != SPECTRAL_SAM)
-			fB *= 1.f / kLfDivisor;
+		if (lowFreq[1] && mode[1] != SPECTRAL_LIVE)
+			fB *= 1.f / LF_DIVISOR;
 	}
 	fA = clampf(fA, 0.01f, 0.45f * sampleRate);
 	fB = clampf(fB, 0.01f, 0.45f * sampleRate);
 
-	float modForA = std::sin(kTwoPi * sides[1].phaseOdd);
-	float modForB = std::sin(kTwoPi * sides[0].phaseOdd);
+	// FM bus: each side's banks are modulated by the other side's core.
+	float modForA = std::sin(kTwoPi * (float) sides[1].corePhase);
+	float modForB = std::sin(kTwoPi * (float) sides[0].corePhase);
 
-	processSide(0, fA, c, c.fmA, modForA, false, false, out);
-	bool syncOdd = false;
-	bool syncEven = false;
-	if (followMode == SPECTRAL_FOLLOW_SYNC) {
-		syncOdd = sides[0].wrapOdd;
-		syncEven = sides[0].wrapEven;
-	}
-	processSide(1, fB, c, c.fmB, modForB, syncOdd, syncEven, out);
+	processSide(0, fA, c, c.fmA, fB, modForA, false, 0.f, false, 0.f, out);
+	bool sync = followMode == SPECTRAL_FOLLOW_SYNC;
+	processSide(1, fB, c, c.fmB, fA, modForB, sync && sides[0].wrapOdd, sides[0].wrapFracOdd,
+		sync && sides[0].wrapEven, sides[0].wrapFracEven, out);
 
-	updateStatus(c, out);
+	if ((sampleCounter & 31) == 0)
+		updateStatus(c, out);
+	bank.epoch.fetch_add(1, std::memory_order_release);
+	(void) dt;
 }
 
 void SpectralEngine::updateStatus(const SpectralControls& c, const SpectralOutputs& out) {
 	for (int s = 0; s < 2; ++s) {
+		const SpectralArrayData* a = bank.get(s, arraySlot[s]);
 		status.mode[s] = mode[s];
 		status.subMode[s] = subMode[s];
 		status.arraySlot[s] = arraySlot[s];
 		status.lowFreq[s] = lowFreq[s];
-		status.planar[s] = planar[s];
+		status.fineScan[s] = fineScan[s];
 		status.freqHz[s] = sides[s].f0;
 		status.slideValue[s] = c.slide[s];
 		status.focusValue[s] = c.focus[s];
 		status.partialsValue[s] = c.partials[s];
 		status.fmIndex[s] = s == 0 ? c.fmA : c.fmB;
 		status.arrayPos[s] = sides[s].arrayPos;
-		status.arrayCount[s] = arrays[s][arraySlot[s]].count;
+		status.arrayCount[s] = a ? a->count : 0;
+		status.arrayUser[s] = a && a->user;
 		status.recording[s] = sides[s].recording;
 		status.recordProgress[s] = (float) sides[s].recordCount / (float) SPECTRAL_MAX_SPECTRA;
-		status.clockHigh[s] = sides[s].clockHigh;
 		status.subIsCv[s] = out.subIsCv[s];
-		status.ef[s] = sides[s].ef;
 		status.subLevel[s] = out.subIsCv[s] ? out.sub[s] : std::fabs(out.sub[s]);
 		for (int b = 0; b < SPECTRAL_DISPLAY_BINS; ++b) {
 			int n0 = b * 2;
 			int n1 = std::min(n0 + 1, N - 1);
-			status.spectrum[s][b] = std::max(sides[s].spec[n0], sides[s].spec[n1]);
+			status.spectrum[s][b] = std::max(sides[s].spec[n0] * sides[s].pg[n0], sides[s].spec[n1] * sides[s].pg[n1]);
 		}
 	}
 	status.followMode = followMode;
-
-	float ratio = 0.f;
-	if (sides[0].f0 > 1.f && sides[1].f0 > 1.f)
-		ratio = sides[1].f0 / sides[0].f0;
-	if (ratio <= 0.f) {
-		status.tuning = 0;
-	}
-	else {
-		while (ratio < 1.f)
-			ratio *= 2.f;
-		while (ratio >= 2.f)
-			ratio *= 0.5f;
-		const float targets[6] = {1.f, 1.5f, 4.f / 3.f, 5.f / 4.f, 6.f / 5.f, 5.f / 3.f};
-		const int colors[6] = {1, 1, 1, 2, 2, 2};
-		float best = 1e9f;
-		int color = 0;
-		for (int i = 0; i < 6; ++i) {
-			float d = std::fabs(ratio - targets[i]);
-			if (d < best) {
-				best = d;
-				color = colors[i];
-			}
-		}
-		status.tuning = best < 0.008f ? color : 0;
-	}
+	status.tuning = tuningFor(sides[0].f0, sides[1].f0);
 }
 
 } // namespace tapefield

@@ -1,114 +1,115 @@
 # Jumbleweave
 
-Jumbleweave is a six-input, six-output voltage-controlled signal router. One
-control, **Rotate**, selects the basic input-to-output order. A second,
-**Radiate**, blends each routed signal into its neighbouring outputs. It is a
-compact 6×6 VCA matrix with macro controls instead of 36 individual level
-controls.
+Jumbleweave is a six-input, six-output voltage-controlled router. **Rotate**
+chooses which input goes to which output, and **Blend** spreads each routed
+signal into its neighbouring outputs. Underneath it is a 6×6 matrix of 36 VCAs
+driven by these two macro controls instead of 36 separate levels.
 
-It passes audio, CV, gates and clocks. It is an original implementation inspired
-by classic patch-routing utilities. It is not affiliated with or endorsed by any
-hardware manufacturer.
+It is DC-coupled, so it routes audio, CV, gates and clocks alike.
 
 ## Signal flow
 
 ```text
-Inputs 1-6 ──> Rotate: choose the output order
-              └─> Radiate: blend each signal into adjacent outputs
-                    └─> 6×6 VCA matrix ──> Outputs 1-6
+In 1-6 ──> Rotate: shift every input by the same number of outputs
+          └─> Blend: spread each signal into its circular neighbours
+                └─> 6×6 VCA matrix ──> Out 1-6
 ```
 
-Rotate happens before Radiate.
+Rotate acts first, then Blend.
 
 ## Rotate
 
-- **12:00** — input 1→output 1, input 2→output 2, … input 6→output 6.
-- **Slightly clockwise** — input 1→output 6, input 2→output 1, input 3→output 2,
-  … input 6→output 5.
-- **Slightly further** — input 1→output 5, input 2→output 6, input 3→output 1,
-  … input 6→output 4.
-- **Full clockwise** — input 1 goes beyond output 6; all outputs go off.
-- **Counterclockwise** — the same rotation in the opposite direction; full
-  counterclockwise also turns all outputs off.
-- In between the numbered positions the routing crossfades continuously, so
-  there are no clicks.
+- **Noon** — input 1 to output 1, input 2 to output 2, and so on.
+- **One step clockwise** — every input moves up one output: input 1 to
+  output 2, input 2 to output 3, … input 6 to output 1.
+- **Further clockwise** — two, three, four and five steps.
+- **Fully clockwise** — input 1 moves past output 6 and every output turns off.
+- **Counterclockwise** — the same steps in the other direction (input 1 to
+  output 6, then 5, …), and off at the end.
 
-The **blue LED** marks the output currently receiving input 1.
+Each step takes one sixth of the knob's travel either side of noon. Between
+steps the routing crossfades. With **Rotate at zero Blend: Clean positions**
+(the default), each step has a clean region where the routing is an exact
+one-to-one permutation, with a short crossfade to the next; the clean regions
+shrink as Blend rises, so modulated Rotate gets smoother with some Blend.
+**Continuous crossfade** spends the whole step crossfading.
 
-## Radiate
+The tooltip shows the position in steps ("1 to 1", "+2.00 steps", "Off").
 
-At full counterclockwise, each input stays in its own output. As Radiate rises,
-each signal is blended into the next and previous outputs. Outputs 1 and 6 are
-adjacent, so the spread is circular.
+## Blend
 
-- Low Radiate: a narrow blend around the rotated output.
-- High Radiate: the signal reaches more outputs.
-- Full clockwise: every input is present in every output.
+At zero, each signal goes only to its rotated output. As Blend rises, each
+signal also reaches the outputs on either side, then the outputs two away, and
+so on. Outputs 6 and 1 are neighbours, so the spread wraps around. At a third of
+the way, each signal is at full level in its neighbours; at full Blend every
+input is in every output at the same level.
 
-Radiate is normalized, so changing it does not make the overall level jump. The
-spread is applied after Rotate, so a signal rotated to output 3 with some
-Radiate appears at outputs 2, 3 and 4.
+Blend is normalised: whatever the setting, each input's levels across the six
+outputs add up to one. At full Blend each output therefore carries the average
+of the six inputs.
 
-## Inputs and outputs
+## CV
 
-- **In 1–6** — audio, CV, gates or clocks. Unpatched inputs are 0 V. There is no
-  input normalising.
-- **Out 1–6** — the matrix sum for each output. There is no output normalising;
-  patch only the outputs you need.
-- **Rotate CV** and **RADIATE CV** — one CV input each, with a bipolar
-  attenuverter. The panel knob sets the base value; CV is added. Both accept
-  audio-rate modulation.
+**Rotate CV** and **Blend CV** each have a bipolar **CV amount** trimmer, and
+the CV is added to the knob.
 
-## LEDs
+- Rotate CV: at full amount, 10 V turns Rotate from noon to the end (1.67 V per
+  step), so a sequencer can step through exact routings.
+- Blend CV: at full amount, 10 V covers the whole range.
 
-- **Blue** — the output currently receiving input 1 according to Rotate.
-- **Green** — positive activity at that output.
-- **Red** — negative activity at that output.
-- Dim — no significant activity.
+Neither CV is smoothed, so both work at audio rate. The knobs are smoothed over
+5 ms.
+
+## Inputs, outputs and lights
+
+- **In 1–6** — any signal. Unpatched inputs are 0 V; there is no normalling.
+- **Out 1–6** — the matrix sums. Outputs are not limited.
+- **Lights** — each output has a light: **blue** marks the output that input 1
+  is mainly routed to, **green** shows positive and **red** negative activity.
+  The blue light goes out when Rotate is fully off.
+
+Polyphonic cables are routed channel by channel: each output carries as many
+channels as the widest input. The CV inputs use their first channel. When the
+module is bypassed, each input passes to the output with the same number.
+
+## Context menu
+
+- **Rotate at zero Blend** — Clean positions, short crossfades (default), or
+  Continuous crossfade.
+- **Reset routing (1 to 1)** — Rotate to noon and Blend to zero, with a short
+  glide; it can be undone.
 
 ## Common uses
 
-- **1:6 distribution:** one input, Radiate high, take any/all outputs.
-- **6:1 funnel:** six inputs, Radiate high, take one output.
-- **6:6 jumble:** six inputs and six outputs, Rotate and Radiate set to taste.
-- **Scanning mixer:** patch one output to the monitor and modulate Rotate to scan
-  through the inputs.
-- **Voltage-controlled crossfader/panner:** one input, two outputs, modulate
-  Rotate.
-- **Gate/clock recombination:** patch gates or clocks and rotate them between
+- **One to six:** one input, Blend high, take any outputs.
+- **Six to one:** six inputs, Blend high, one output.
+- **Six to six:** all inputs and outputs, with Rotate and Blend modulated.
+- **Scanning mixer:** monitor one output and sweep Rotate to step through the
+  inputs.
+- **Crossfader or panner:** one input, two adjacent outputs, modulate Rotate.
+- **Gate and clock shuffling:** route gates or clocks and rotate them between
   destinations.
-- **Universal insert:** patch a type of signal in series through the six
-  channels, then modulate Rotate/Radiate to reconfigure the whole patch.
+- **Patch reconfiguration:** pass six related signals through it on their way
+  to six destinations, then change the whole patch with Rotate and Blend.
 
 ## Tips
 
-- Rotate and Radiate CV can be sequenced to step through exact routings.
-- At the Rotate extremes all outputs are off; use Rotate CV as a scanning VCA.
-- Leave some inputs unpatched to create silence gaps in the rotation.
-- Radiate bridges gaps between non-consecutive inputs.
-- The blue LED follows input 1, even when input 1 is unpatched.
+- At either Rotate extreme all outputs are off, so Rotate CV can act as a
+  scanning VCA.
+- Leave inputs unpatched to put silent gaps in the rotation; Blend fills them
+  in.
+- The blue light follows input 1 even when nothing is patched to it.
 
-## Differences from the hardware
+## Notes and limitations
 
-- 12 HP original panel instead of 10 HP; the extra width is for readable jack
-  and LED spacing.
-- Continuous normalized VCA matrix. The exact original VCA curves and Radiate
-  kernel are not public; the documented step tables, circular adjacency,
-  1:6/6:1/6:6 endpoints and all-off extremes are matched.
-- The plugin is mono per jack, not polyphonic. Polyphonic input cables are
-  summed.
-- Outputs are clamped at ±10 V.
+- The crossfade shape, the clean-region width and the Blend kernel are
+  calibrated choices; see `dev/calibration.md`.
+- Patches saved before this version had the opposite Rotate direction. They
+  are converted on load so they still route the same way.
 
 ## Specifications
 
 - 12 HP.
-- 6 inputs, 6 outputs, 4 parameters, 2 CV inputs.
-- 36 VCA gains.
-- DC-coupled.
+- 6 inputs, 6 outputs, 2 CV inputs, 4 parameters.
+- 36 VCA gains, DC-coupled, polyphonic.
 - No allocation or locking on the audio thread.
-
-## Credits
-
-Design and code: Tapefield. Inspired by classic patch-routing matrices and
-voltage-controlled switches. No hardware manufacturer source code, firmware or
-panel artwork was used.

@@ -4,22 +4,22 @@
 
 #include <rack.hpp>
 
-#include "dsp/JumblerEngine.hpp"
+#include "dsp/RouterEngine.hpp"
 
 using namespace rack;
 
 namespace tapefield {
 
 struct JumbleweaveSnapshot {
-	JumblerStatus status;
+	RouterStatus status;
 };
 
 struct Jumbleweave : Module {
 	enum ParamIds {
 		ROTATE_PARAM,
-		RADIATE_PARAM,
+		BLEND_PARAM,
 		ROTATE_ATT_PARAM,
-		RADIATE_ATT_PARAM,
+		BLEND_ATT_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -30,7 +30,7 @@ struct Jumbleweave : Module {
 		IN_5_INPUT,
 		IN_6_INPUT,
 		ROTATE_CV_INPUT,
-		RADIATE_CV_INPUT,
+		BLEND_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -43,7 +43,7 @@ struct Jumbleweave : Module {
 		NUM_OUTPUTS
 	};
 
-	JumblerEngine engine;
+	RouterEngine engine;
 	JumbleweaveSnapshot snapshots[2];
 	std::atomic<int> snapshotIndex{0};
 	std::atomic<uint32_t> snapshotSeq{0};

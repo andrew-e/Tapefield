@@ -8,7 +8,7 @@ WOBBLE_SOURCES = wobble_tests.cpp ../src/dsp/WobbleEngine.cpp
 MIMEO_SOURCES = mimeo_tests.cpp ../src/dsp/MimeoEngine.cpp
 SPECTRA_SOURCES = spectraweave_tests.cpp ../src/dsp/SpectralEngine.cpp ../src/io/SpectralArrayWav.cpp
 QUAD_SOURCES = quadfilterweave_tests.cpp ../src/dsp/QuadPeakEngine.cpp
-JUMBLE_SOURCES = jumbleweave_tests.cpp ../src/dsp/JumblerEngine.cpp
+JUMBLE_SOURCES = jumbleweave_tests.cpp ../src/dsp/RouterEngine.cpp
 
 test: build-tests build-plexus-tests build-wobble-tests build-mimeo-tests build-spectra-tests build-quad-tests build-jumble-tests
 	./build-tests

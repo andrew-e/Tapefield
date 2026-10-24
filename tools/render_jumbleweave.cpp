@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "dsp/JumblerEngine.hpp"
+#include "dsp/RouterEngine.hpp"
 
 using namespace tapefield;
 
@@ -43,16 +43,16 @@ static void writeWav6(const std::string& path, const std::vector<std::vector<flo
 int main(int argc, char** argv) {
 	std::string path = argc > 1 ? argv[1] : "jumbleweave.wav";
 	float rotate = argc > 2 ? (float) std::atof(argv[2]) : 0.f;
-	float radiate = argc > 3 ? (float) std::atof(argv[3]) : 0.f;
+	float blend = argc > 3 ? (float) std::atof(argv[3]) : 0.f;
 	float seconds = argc > 4 ? (float) std::atof(argv[4]) : 3.f;
 
 	const int rate = 48000;
-	JumblerEngine e;
+	RouterEngine e;
 	e.prepare((float) rate);
-	JumblerControls c;
+	RouterControls c;
 	c.rotateKnob = rotate;
-	c.radiateKnob = radiate;
-	JumblerOutputs o;
+	c.blendKnob = blend;
+	RouterOutputs o;
 	std::vector<std::vector<float> > ch(6, std::vector<float>((size_t) (seconds * rate)));
 	const float freqs[6] = {110.f, 220.f, 330.f, 440.f, 550.f, 660.f};
 	for (int i = 0; i < (int) ch[0].size(); ++i) {
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
 			ch[j][i] = o.out[j];
 	}
 	writeWav6(path, ch, rate);
-	std::printf("wrote %s (6 channels) rotate=%.3f radiate=%.3f\n", path.c_str(), rotate, radiate);
+	std::printf("wrote %s (6 channels) rotate=%.3f blend=%.3f\n", path.c_str(), rotate, blend);
 	std::printf("gain matrix rows=outputs, columns=inputs:\n");
 	for (int out = 0; out < 6; ++out) {
 		for (int in = 0; in < 6; ++in)

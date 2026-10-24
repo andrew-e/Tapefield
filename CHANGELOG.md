@@ -7,11 +7,14 @@ manifest is `2.0.0` while the product release is called 1.0.0. The previous
 3.0.0 manifest was rejected by Rack 2.6 with "Plugin version does not match Rack
 ABI version".
 
-- Added Spectraweave, a dual spectral oscillator: two independent sides, SAM live spectral analysis, SAO arrays (16 slots × 1024 spectra), Noise and Chaos modes, odd/even harmonic outputs, Partials, an FM bus, Follow/Sync, Tuning Beacon and array binary display, Sub/CV modes (Auto, Sub, stepped/smooth random, triangle and ramp LFO), and Low Frequency operation.
-- Spectraweave stores arrays in `Rack2/Spectraweave/` as WAV files, like the hardware's SD card. Saving a patch also saves user arrays. The context menu can save, reload, delete and reseed.
-- Added Quadfilterweave, a four-core stereo multimode filter: LP, BP, HP and Smile Pass pairs, shared Freq and Q with negative resonance, independent Radiate L/R, exponential pre-filter Level VCA, two wildcard modulation inputs, mono/stereo normalising, and 2× oversampled ZDF state-variable cores.
-- Added Jumbleweave, a six-input/six-output voltage-controlled router: 36-VCA matrix, Rotate order, circular Radiate blending, bipolar CV/attenuverters, blue input-1 and green/red activity LEDs, and 1:6/6:1/6:6 routing.
-- Approved implementation plans for Spectraweave, Quadfilterweave and Jumbleweave are in `dev/plans/` for audit.
+- Added Spectraweave, a dual spectral oscillator: two sides that resynthesise live audio (Live) or play stored arrays of up to 1024 spectra (Array) as 128 band-limited harmonics, plus Noise and Chaos modes; odd/even outputs, Partials, an FM bus, Follow and band-limited Sync, an Interval light, Sub/CV sources (envelope follower, sub oscillator, random and LFOs) and low-frequency operation. 32 HP.
+- Spectraweave saves captured arrays with the patch, as 128-channel float WAVs in its patch storage. A shared library folder (`Rack2/Spectraweave/`) seeds new instances, and the context menu copies arrays to and from it.
+- Added Quadfilterweave, a four-core stereo multimode filter: LP, BP, HP and peak-pass pairs, shared Frequency and Resonance with negative resonance, independent Spread L/R, an exponential pre-filter Level VCA, two accent inputs, mono/stereo normalling, and ZDF state-variable cores with halfband oversampling (off, 2x or 4x).
+- Added Jumbleweave, a six-input/six-output voltage-controlled router: a 36-VCA matrix with Rotate and Blend macros, clean routing positions, polyphonic routing, and blue input-1 and green/red activity lights.
+- CV, V/oct, gate and hybrid inputs on every module now use the first channel of a polyphonic cable, following VCV's voltage standards; audio inputs still sum their channels.
+- Fixed a Reelweave link error in unoptimised builds.
+
+Patches saved with the first build of these three modules are converted on load where a setting changed meaning: Jumbleweave's Rotate direction (clockwise now moves input 1 to output 2), Quadfilterweave's Resonance and Level, and Spectraweave's In knob (its default is now 0, with no Even detune). Those patches still read Spectraweave arrays from the library folder. Spectraweave's panel is now 32 HP instead of 34 HP.
 
 ## 3.0.0
 
@@ -23,7 +26,7 @@ A bug-fix and behaviour release for all four modules. Parameter and port IDs are
 
 - Several controls and ports have new names. Wobbleweave: Spread, Wobble, Steer, Sample, S&H In. Plexweave: Weave, Link. Mimeoweave: Smear, Doppler.
 - Plexweave and Mimeoweave are now 18 HP. In older patches, move the module to their right if it overlaps.
-- Plexweave, Mimeoweave and Wobbleweave sum polyphonic audio and CV inputs instead of reading only the first channel.
+- Plexweave, Mimeoweave and Wobbleweave sum polyphonic audio inputs instead of reading only the first channel. (In 2.0.0, CV inputs went back to the first channel.)
 - Gate and clock inputs use Schmitt triggers.
 - New context-menu options for behaviour that is a matter of taste (see each manual).
 - Documentation rewritten; developer notes moved to `dev/`.
