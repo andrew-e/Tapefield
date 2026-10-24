@@ -90,13 +90,13 @@ void Plexweave::process(const ProcessArgs& args) {
 	}
 	c.send = sendState;
 
-	c.mixCv = inputs[MIX_CV_INPUT].getVoltageSum();
-	c.coupleCv = inputs[COUPLE_CV_INPUT].getVoltageSum();
-	c.plexusCv = inputs[PLEXUS_CV_INPUT].getVoltageSum();
-	c.sizeCv = inputs[SIZE_CV_INPUT].getVoltageSum();
-	c.diffuseCv = inputs[DIFFUSE_CV_INPUT].getVoltageSum();
-	c.decayCv = inputs[DECAY_CV_INPUT].getVoltageSum();
-	c.colorCv = inputs[COLOR_CV_INPUT].getVoltageSum();
+	c.mixCv = inputs[MIX_CV_INPUT].getVoltage();
+	c.coupleCv = inputs[COUPLE_CV_INPUT].getVoltage();
+	c.plexusCv = inputs[PLEXUS_CV_INPUT].getVoltage();
+	c.sizeCv = inputs[SIZE_CV_INPUT].getVoltage();
+	c.diffuseCv = inputs[DIFFUSE_CV_INPUT].getVoltage();
+	c.decayCv = inputs[DECAY_CV_INPUT].getVoltage();
+	c.colorCv = inputs[COLOR_CV_INPUT].getVoltage();
 
 	c.mixAtten = params[ATT_MIX_PARAM].getValue();
 	c.coupleAtten = params[ATT_COUPLE_PARAM].getValue();

@@ -66,44 +66,44 @@ Suggested starting points:
 
 ## Spectraweave
 
-`Spectraweave-Playground.vcv` runs both sides in SAO with Follow on. Two LFOs move Side A's Slide and Focus, and one clocks the array. Side A's Odd/Even outputs go to Audio 2; both sides' harmonic outputs are on the Scope. Start with Partials at 1 and Focus at noon, then sweep Slide and try the array slots.
+`Spectraweave-Playground.vcv` runs both sides in Array mode with Follow on. Two LFOs move Side A's Slide and Focus, and one clocks the array. Side A's Odd/Even outputs go to Audio 2; both sides' harmonic outputs are on the Scope. Start with Partials at 1 and Focus at noon, then sweep Slide and try the array slots.
 
 Things to try:
 
-- Hold **SHIFT A** and press **MODE A** in SAM to capture a new array from a patched source.
-- Hold **SHIFT A** and press **SHIFT B** to change Side A's array slot.
-- Press **FOLLOW** again for Sync, or turn it off and tune Side B independently.
-- Turn Partials down and patch an envelope into Partials CV for a timbral VCA.
-- Switch a side to Noise or Chaos and try Low Frequency (Shift + Mode).
-- Hold **SHIFT** for two seconds in SAO to switch between Linear and Planar array modulation.
+- Switch Side A to Live mode, patch a source into In A, then hold **Shift A** and press **Mode A** to capture a new array.
+- Hold **Shift A** and tap **Shift B** to change Side A's array slot.
+- Press **Follow** again for Sync, or turn it off and tune Side B independently.
+- Turn Partials down and patch an envelope into Partials CV for a timbral gate.
+- Switch a side to Noise or Chaos and try low frequency (Shift + Mode).
+- Hold **Shift** for two seconds in Array mode to use Focus as a fine position.
 
 ## Quadfilterweave
 
-`Quadfilterweave-Playground.vcv` feeds a VCO into the left input and takes both LP outputs to Audio 2 and the Scope. A slow LFO moves Freq 1; another LFO gates the Level VCA and moves Radiate L (with Radiate R following it, scaled by its own attenuverter). The mono source becomes stereo because Radiate L and Radiate R are set differently.
+`Quadfilterweave-Playground.vcv` feeds a VCO into the left input and takes both LP outputs to Audio 2 and the Scope. A slow LFO moves Freq 1; another LFO gates the Level VCA and moves Spread L (with Spread R following it, scaled by its own CV amount). The mono source becomes stereo because Spread L and Spread R are set differently.
 
 Things to try:
 
-- Start with Q around 10:00 and sweep Frequency. Radiate L/R spread the four peaks.
-- Turn Q up to 11:00 or higher and patch a trigger into the input for pings.
+- Start with Resonance around 10:00 and sweep Frequency. Spread L/R move the four peaks apart.
+- Turn Resonance up to 11:00 or higher and patch a trigger into the input for pings.
 - Use the BP or HP outputs instead of LP.
 - Patch an envelope into Freq 1 CV and Level CV for acid lines.
-- Try the Smile Pass outputs; they are stereo-only and are not summed into a mono output.
-- Patch a trigger or audio into **!! R** for cutoff accents; try **!! L** for subtler transients.
-- Right-click to switch the wildcard model or turn off 2x oversampling.
+- Try the PK (peak pass) outputs: resonant peaks over the full-range signal.
+- Patch a trigger or audio into **Acc B** to accent the upper peaks, or **Acc A** for the lower ones.
+- Right-click to change the accent behaviour or the oversampling.
 
 ## Jumbleweave
 
-`Jumbleweave-Playground.vcv` patches three VCOs and three LFOs into the six inputs, takes Outputs 1 and 2 to Audio 2 and Outputs 1–4 to the Scope, and modulates Rotate and Radiate with two more LFOs. Rotate is at 12:00, Radiate around 10:00.
+`Jumbleweave-Playground.vcv` patches three VCOs and three LFOs into the six inputs, takes Outputs 1 and 2 to Audio 2 and Outputs 1–4 to the Scope, and modulates Rotate and Blend with two more LFOs. Rotate is at 12:00, Blend around 10:00.
 
 Things to try:
 
 - Turn Rotate slowly; each step changes which input reaches each output.
-- Turn Radiate up to blend neighbouring inputs into each output.
-- Patch one input only and scan Rotate to hear 1:6 distribution.
-- Patch all six inputs, turn Radiate up, and take one output for 6:1 funneling.
+- Turn Blend up to spread each input into its neighbouring outputs.
+- Patch one input only and sweep Rotate to move it across the outputs.
+- Patch all six inputs, turn Blend up, and take one output to hear them mixed.
 - Modulate Rotate from a sequencer to step through exact routings.
 - Set Rotate fully clockwise to turn all outputs off, then use Rotate CV as a scanning VCA.
-- Use gates or clocks instead of audio/CV to recombine trigger patterns.
+- Use gates or clocks instead of audio or CV to reshuffle trigger patterns.
 
 ## AllNew-PhysicalModel-Test
 
