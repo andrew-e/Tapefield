@@ -17,8 +17,8 @@ render_spectraweave: render_spectraweave.cpp ../src/dsp/SpectralEngine.cpp ../sr
 render_quadfilterweave: render_quadfilterweave.cpp ../src/dsp/QuadPeakEngine.cpp $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $@ render_quadfilterweave.cpp ../src/dsp/QuadPeakEngine.cpp $(LDFLAGS)
 
-render_jumbleweave: render_jumbleweave.cpp ../src/dsp/JumblerEngine.cpp $(HEADERS)
-	$(CXX) $(CXXFLAGS) -o $@ render_jumbleweave.cpp ../src/dsp/JumblerEngine.cpp $(LDFLAGS)
+render_jumbleweave: render_jumbleweave.cpp ../src/dsp/RouterEngine.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ render_jumbleweave.cpp ../src/dsp/RouterEngine.cpp $(LDFLAGS)
 
 clean:
 	rm -f render_reelweave render_plexweave render_spectraweave render_quadfilterweave render_jumbleweave

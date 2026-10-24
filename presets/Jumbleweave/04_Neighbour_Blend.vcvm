@@ -5,11 +5,11 @@
   "params": [
     {
       "id": 0,
-      "value": 0.1666667
+      "value": 0
     },
     {
       "id": 1,
-      "value": 0
+      "value": 0.5
     },
     {
       "id": 2,
@@ -21,6 +21,7 @@
     }
   ],
   "data": {
-    "version": 1
+    "version": 2,
+    "cleanSteps": true
   }
 }

@@ -6,32 +6,45 @@
 
 namespace tapefield {
 
-static float clampf(float x, float lo, float hi) {
-	return x < lo ? lo : (x > hi ? hi : x);
-}
+namespace {
+struct RotateQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		float k = getValue() * (float) (RouterEngine::MAX_SHIFT + 1);
+		if (std::fabs(k) >= (float) RouterEngine::MAX_SHIFT + 0.75f)
+			return "Off";
+		if (std::fabs(k) < 0.005f)
+			return "1 to 1";
+		return string::f("%+.2f steps", k);
+	}
+};
+} // namespace
 
 Jumbleweave::Jumbleweave() {
 	config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, 0);
 
-	configParam(ROTATE_PARAM, -1.f, 1.f, 0.f, "Rotate", "%", 0.f, 100.f);
-	configParam(RADIATE_PARAM, 0.f, 1.f, 0.f, "Radiate", "%", 0.f, 100.f);
+	configParam<RotateQuantity>(ROTATE_PARAM, -1.f, 1.f, 0.f, "Rotate");
+	configParam(BLEND_PARAM, 0.f, 1.f, 0.f, "Blend", "%", 0.f, 100.f);
 	configParam(ROTATE_ATT_PARAM, -1.f, 1.f, 0.f, "Rotate CV amount", "%", 0.f, 100.f);
-	configParam(RADIATE_ATT_PARAM, -1.f, 1.f, 0.f, "Radiate CV amount", "%", 0.f, 100.f);
+	configParam(BLEND_ATT_PARAM, -1.f, 1.f, 0.f, "Blend CV amount", "%", 0.f, 100.f);
 
-	for (int i = 0; i < JUMBLER_CHANNELS; ++i)
+	for (int i = 0; i < ROUTER_CHANNELS; ++i)
 		configInput(IN_1_INPUT + i, string::f("Input %d", i + 1));
-	configInput(ROTATE_CV_INPUT, "Rotate CV");
-	configInput(RADIATE_CV_INPUT, "Radiate CV");
+	configInput(ROTATE_CV_INPUT, "Rotate CV (10/6 V per step at full amount)");
+	configInput(BLEND_CV_INPUT, "Blend CV (10 V = full range at full amount)");
 
-	for (int i = 0; i < JUMBLER_CHANNELS; ++i)
+	for (int i = 0; i < ROUTER_CHANNELS; ++i)
 		configOutput(OUT_1_OUTPUT + i, string::f("Output %d", i + 1));
 
+	for (int i = 0; i < ROUTER_CHANNELS; ++i)
+		configBypass(IN_1_INPUT + i, OUT_1_OUTPUT + i);
+
 	getParamQuantity(ROTATE_PARAM)->description =
-		"Selects the basic input-to-output routing. Noon is 1 to 1. Clockwise rotates the outputs; fully clockwise all outputs turn off.";
-	getParamQuantity(RADIATE_PARAM)->description =
-		"Blends each rotated signal into its neighbouring outputs. At full clockwise every input appears in every output.";
+		"Noon routes each input to its own output. Clockwise, input 1 moves up through outputs 2 to 6; "
+		"past output 6 everything turns off. Counterclockwise rotates the other way.";
+	getParamQuantity(BLEND_PARAM)->description =
+		"Spreads each routed signal into its neighbouring outputs. At full, every input is in every output at equal level.";
 	getParamQuantity(ROTATE_ATT_PARAM)->description = "Bipolar depth for Rotate CV.";
-	getParamQuantity(RADIATE_ATT_PARAM)->description = "Bipolar depth for Radiate CV.";
+	getParamQuantity(BLEND_ATT_PARAM)->description = "Bipolar depth for Blend CV.";
 
 	engine.prepare(48000.f);
 }
@@ -40,21 +53,39 @@ void Jumbleweave::process(const ProcessArgs& args) {
 	if (engine.sampleRate != args.sampleRate)
 		engine.setSampleRate(args.sampleRate);
 
-	JumblerControls c;
-	for (int i = 0; i < JUMBLER_CHANNELS; ++i)
-		c.in[i] = inputs[IN_1_INPUT + i].getVoltageSum() / 5.f;
-	c.rotateKnob = params[ROTATE_PARAM].getValue();
-	c.rotateCv = inputs[ROTATE_CV_INPUT].getVoltageSum();
-	c.rotateAtt = params[ROTATE_ATT_PARAM].getValue();
-	c.radiateKnob = params[RADIATE_PARAM].getValue();
-	c.radiateCv = inputs[RADIATE_CV_INPUT].getVoltageSum();
-	c.radiateAtt = params[RADIATE_ATT_PARAM].getValue();
+	// Polyphonic router: one routing for every channel; CV reads channel 1.
+	int channels = 1;
+	for (int i = 0; i < ROUTER_CHANNELS; ++i)
+		channels = std::max(channels, inputs[IN_1_INPUT + i].getChannels());
 
-	JumblerOutputs out;
+	RouterControls c;
+	for (int i = 0; i < ROUTER_CHANNELS; ++i)
+		c.in[i] = inputs[IN_1_INPUT + i].getPolyVoltage(0) / 5.f;
+	c.rotateKnob = params[ROTATE_PARAM].getValue();
+	c.rotateCv = inputs[ROTATE_CV_INPUT].getVoltage();
+	c.rotateAtt = params[ROTATE_ATT_PARAM].getValue();
+	c.blendKnob = params[BLEND_PARAM].getValue();
+	c.blendCv = inputs[BLEND_CV_INPUT].getVoltage();
+	c.blendAtt = params[BLEND_ATT_PARAM].getValue();
+
+	RouterOutputs out;
 	engine.process(c, out);
 
-	for (int i = 0; i < JUMBLER_CHANNELS; ++i)
-		outputs[OUT_1_OUTPUT + i].setVoltage(clampf(out.out[i] * 5.f, -10.f, 10.f));
+	for (int o = 0; o < ROUTER_CHANNELS; ++o) {
+		outputs[OUT_1_OUTPUT + o].setChannels(channels);
+		outputs[OUT_1_OUTPUT + o].setVoltage(out.out[o] * 5.f, 0);
+	}
+	if (channels > 1) {
+		float in[ROUTER_CHANNELS];
+		float mixed[ROUTER_CHANNELS];
+		for (int ch = 1; ch < channels; ++ch) {
+			for (int i = 0; i < ROUTER_CHANNELS; ++i)
+				in[i] = inputs[IN_1_INPUT + i].getPolyVoltage(ch);
+			engine.mix(in, mixed);
+			for (int o = 0; o < ROUTER_CHANNELS; ++o)
+				outputs[OUT_1_OUTPUT + o].setVoltage(mixed[o], ch);
+		}
+	}
 
 	if (++publishCounter >= 32) {
 		publishCounter = 0;
@@ -77,18 +108,30 @@ void Jumbleweave::onSampleRateChange(const SampleRateChangeEvent& e) {
 
 void Jumbleweave::onReset(const ResetEvent& e) {
 	Module::onReset(e);
+	// Meters only: the knob smoother glides to the new values without a click.
 	engine.reset();
+	engine.cleanSteps = true;
 	publishCounter = 0;
 }
 
 json_t* Jumbleweave::dataToJson() {
 	json_t* root = json_object();
-	json_object_set_new(root, "version", json_integer(1));
+	json_object_set_new(root, "version", json_integer(2));
+	json_object_set_new(root, "cleanSteps", json_boolean(engine.cleanSteps));
 	return root;
 }
 
 void Jumbleweave::dataFromJson(json_t* root) {
-	(void) root;
+	json_t* versionJ = json_object_get(root, "version");
+	int version = versionJ ? (int) json_integer_value(versionJ) : 1;
+	if (version < 2) {
+		// Version 1 rotated the other way (clockwise sent input 1 to output 6).
+		// Mirror the knob and CV amount so saved routings stay the same.
+		params[ROTATE_PARAM].setValue(-params[ROTATE_PARAM].getValue());
+		params[ROTATE_ATT_PARAM].setValue(-params[ROTATE_ATT_PARAM].getValue());
+	}
+	if (json_t* j = json_object_get(root, "cleanSteps"))
+		engine.cleanSteps = json_boolean_value(j);
 }
 
 Model* modelJumbleweave = createModel<Jumbleweave, JumbleweaveWidget>("Jumbleweave");
