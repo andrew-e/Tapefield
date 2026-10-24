@@ -10,7 +10,7 @@ Open `Reelweave-Playground.vcv` in VCV Rack 2.
 2. Press **REC** on Reelweave and let the sequenced texture record for a few seconds.
 3. Press **REC** again to stop.
 4. Turn **SOS** clockwise to hear the recorded loop.
-5. Try **VARI-SPEED**, **GENE**, **SLIDE**, **MORPH**, and **ORGANIZE**.
+5. Try **VARI-SPEED**, **GENE**, **SLIDE**, **MORPH** and **ORGANIZE**.
 
 ## What is patched
 
@@ -29,9 +29,9 @@ The source is deliberately more complex than a single oscillator:
 ## Things to try
 
 - **Classic loop:** Gene full counterclockwise, Morph around 8:30, Vari-Speed at 2:30, SOS fully clockwise.
-- **Reverse tape:** move Vari-Speed counterclockwise past 9:30.
+- **Reverse tape:** move Vari-Speed to 9:30 for unity reverse; further counterclockwise plays faster in reverse.
 - **Grain cloud:** raise Gene and Morph.
-- **Clocked time-stretch:** raise Gene, set Morph above 2/1, and let LFO 1 clock Reelweave. The display should show `STRETCH`.
+- **Clocked time-stretch:** raise Gene, set Morph above 11:00, and let LFO 1 clock Reelweave. The display should show `STRETCH`.
 - **Splices:** press SPLICE a few times while the loop plays, then turn ORGANIZE.
 - **Reel Mode:** hold SPLICE and press REC. Turn ORGANIZE to browse the bank. Load WAVs from the right-click menu to fill it.
 - **Different source:** turn the VCF cutoff and resonance, change the ADSR decay/release, or adjust the two mixer levels.
@@ -49,24 +49,24 @@ The source is deliberately more complex than a single oscillator:
 
 Suggested starting points:
 
-- **Dense space:** Plexus low, Size around noon, Decay 1:00–2:00, Diffuse 10:00.
-- **Clustered echo:** raise Plexus toward 2:00 and lower Diffuse.
-- **Dub repeat:** Plexus high, Decay around 1:00, and clock the Send gate from a rhythmic source.
-- **Stereo motion:** raise Couple, enable yellow Skew, and modulate Size or Plexus.
+- **Dense space:** Weave low, Size around noon, Decay 1:00–2:00, Diffuse 10:00.
+- **Clustered echo:** raise Weave toward 2:00 and lower Diffuse.
+- **Dub repeat:** Weave fully clockwise, Decay around 1:00, and clock the Send gate from a rhythmic source.
+- **Stereo motion:** raise Link, set Skew to inverse (yellow), and modulate Size or Weave.
 
 
 ## Wobbleweave
 
-`Wobbleweave-Playground.vcv` is a self-playing patch with Wobbleweave, a VCO, VCF, ADSR, VCA, Audio 2, and Scope. Stepped CV drives pitch, Smooth CV opens the filter, Woggle CV adds FM, and the internal clock gates the ADSR. The three audio outputs are displayed on the Scope.
+`Wobbleweave-Playground.vcv` is a self-playing patch with Wobbleweave, a VCO, VCF, ADSR, VCA, Audio 2, and Scope. Stepped drives pitch, Smooth opens the filter, Wobble CV adds FM, and the internal clock gates the ADSR. The three audio outputs are displayed on the Scope.
 
 
 ## Mimeoweave
 
-`Mimeoweave-Playground.vcv` feeds a VCO through Mimeoweave, modulates Rate CV with an LFO, and monitors the stereo outputs on Audio 2 and a Scope. Start with Zone 3–4, Repeats around 10:00, Halo low, and Color at 3:00.
+`Mimeoweave-Playground.vcv` feeds a VCO through Mimeoweave, modulates Rate CV with an LFO, and monitors the stereo outputs on Audio 2 and a Scope. Start with Zone 3–4, Repeats around 10:00, Smear low and Color at 3:00.
 
 ## AllNew-PhysicalModel-Test
 
-`AllNew-PhysicalModel-Test.vcv` is the integration test patch for the recent modules.
+`AllNew-PhysicalModel-Test.vcv` runs all four modules together.
 
 Signal setup:
 
@@ -89,7 +89,7 @@ Modulation:
 
 - Wobbleweave **Stepped** → Reelweave Gene CV
 - Wobbleweave **Smooth** → Plexweave Size CV
-- Wobbleweave **Woggle CV** → Mimeoweave Rate CV
+- Wobbleweave **Wobble CV** → Mimeoweave Rate CV
 - Wobbleweave **Clock** → Reelweave Clock
 
 Reelweave starts empty. Press **REC** to capture the Elements phrase, then adjust SOS, Gene, Vari-Speed, and Morph. Plexweave and Mimeoweave are immediately active.

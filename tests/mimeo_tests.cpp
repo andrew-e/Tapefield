@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 
 #include "dsp/MimeoEngine.hpp"
@@ -130,11 +132,216 @@ static void testHoldFlipTempo() {
 	}
 }
 
+
+static MimeoControls monoWet() {
+	MimeoControls c;
+	c.leftConnected = true;
+	c.mix = 1.f;
+	c.repeats = 0.f;
+	c.halo = 0.f;
+	c.color = 0.8f;
+	c.zone = 0.43f;
+	c.rate = 0.5f;
+	return c;
+}
+
+// Rate Out fires once per repeat, not constantly.
+static void testRateOut() {
+	MimeoEngine e;
+	e.prepare(48000.f);
+	MimeoControls c = monoWet();
+	MimeoOutputs o;
+	int rises = 0, high = 0;
+	float prev = 0.f;
+	for (int i = 0; i < 96000; ++i) {
+		e.process(c, MimeoOutputs(), o);
+		if (o.rate > 4.f && prev < 4.f)
+			rises++;
+		if (o.rate > 4.f)
+			high++;
+		prev = o.rate;
+	}
+	float expected = 2.f * 1000.f / e.status.delayMs;
+	CHECK(std::fabs(rises - expected) <= 1.5f);
+	CHECK(high < 96000 / 5);
+}
+
+// Color and Smear are heard on the output even with Repeats at zero.
+static void testColorAndSmearOnOutput() {
+	auto rms1k = [](float color, float halo) {
+		MimeoEngine e;
+		e.prepare(48000.f);
+		MimeoControls c = monoWet();
+		c.color = color;
+		c.halo = halo;
+		MimeoOutputs o;
+		double s = 0.0;
+		for (int i = 0; i < 96000; ++i) {
+			c.audioL = 0.5f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f);
+			e.process(c, MimeoOutputs(), o);
+			if (i >= 48000)
+				s += o.l * o.l;
+		}
+		return std::sqrt(s / 48000.0);
+	};
+	double neutral = rms1k(0.8f, 0.f);
+	double dark = rms1k(0.f, 0.f);
+	CHECK(std::fabs(neutral - 0.3536) < 0.005);
+	CHECK(20.0 * std::log10(neutral / dark) > 15.0);
+
+	// Smear decorrelates a mono input.
+	MimeoEngine e;
+	e.prepare(48000.f);
+	MimeoControls c = monoWet();
+	c.halo = 1.f;
+	c.zone = 0.3f;
+	MimeoOutputs o;
+	double diff = 0.0;
+	for (int i = 0; i < 48000; ++i) {
+		c.audioL = i == 10 ? 1.f : 0.f;
+		e.process(c, MimeoOutputs(), o);
+		diff += (o.l - o.r) * (o.l - o.r);
+	}
+	CHECK(diff > 0.05);
+}
+
+// Doppler CV is 1 V/oct in Zone 0 with +V = higher pitch (shorter delay).
+static void testDopplerCv() {
+	float d[3];
+	int k = 0;
+	for (float v : {0.f, 1.f, -1.f}) {
+		MimeoEngine e;
+		e.prepare(48000.f);
+		MimeoControls c = monoWet();
+		c.zone = 0.05f;
+		c.microRate = v;
+		MimeoOutputs o;
+		for (int i = 0; i < 24000; ++i)
+			e.process(c, MimeoOutputs(), o);
+		d[k++] = e.status.delayMs;
+	}
+	CHECK(std::fabs(d[1] / d[0] - 0.5f) < 0.005f);
+	CHECK(std::fabs(d[2] / d[0] - 2.f) < 0.01f);
+}
+
+// Clockwise Rate is faster both free-running and clocked.
+static void testRateDirection() {
+	float freeMs[2], clockMs[2];
+	for (int k = 0; k < 2; ++k) {
+		MimeoEngine e;
+		e.prepare(48000.f);
+		MimeoControls c = monoWet();
+		c.rate = k == 0 ? 0.1f : 0.9f;
+		MimeoOutputs o;
+		for (int i = 0; i < 48000; ++i)
+			e.process(c, MimeoOutputs(), o);
+		freeMs[k] = e.status.delayMs;
+		c.tempoConnected = true;
+		for (int i = 0; i < 48000 * 4; ++i) {
+			c.tempo = (i % 24000) < 1000 ? 5.f : 0.f;
+			e.process(c, MimeoOutputs(), o);
+		}
+		clockMs[k] = e.status.delayMs;
+		CHECK(e.status.tempo);
+	}
+	CHECK(freeMs[1] < freeMs[0]);
+	CHECK(clockMs[1] < clockMs[0]);
+}
+
+// A slow 0.25 Hz clock is accepted.
+static void testSlowTempo() {
+	MimeoEngine e;
+	e.prepare(48000.f);
+	MimeoControls c = monoWet();
+	c.tempoConnected = true;
+	c.rate = 0.55f;
+	MimeoOutputs o;
+	for (int i = 0; i < 48000 * 9; ++i) {
+		c.tempo = (i % 192000) < 2000 ? 5.f : 0.f;
+		e.process(c, MimeoOutputs(), o);
+	}
+	CHECK(e.status.tempo);
+}
+
+// Engaging Skew without touching Rate leaves L == R; moving Rate splits them.
+static void testSkew() {
+	MimeoEngine e;
+	e.prepare(48000.f);
+	MimeoControls c = monoWet();
+	c.rate = 0.8f;
+	MimeoOutputs o;
+	for (int i = 0; i < 48000; ++i)
+		e.process(c, MimeoOutputs(), o);
+	c.skewOn = true;
+	for (int i = 0; i < 24000; ++i)
+		e.process(c, MimeoOutputs(), o);
+	CHECK(std::fabs(e.cur[0].delay - e.cur[1].delay) < 1.0);
+	c.rate = 1.f;
+	for (int i = 0; i < 48000; ++i)
+		e.process(c, MimeoOutputs(), o);
+	CHECK(e.cur[1].delay > e.cur[0].delay * 1.5);
+	double sep = e.cur[1].delay / e.cur[0].delay;
+	c.skewOn = false;
+	for (int i = 0; i < 24000; ++i)
+		e.process(c, MimeoOutputs(), o);
+	CHECK(std::fabs(e.cur[1].delay / e.cur[0].delay - sep) < 0.05 * sep);
+}
+
+// Hold never reads ahead of the frozen write head.
+static void testHoldWindow() {
+	for (float rep : {0.f, 0.4f, 1.f}) {
+		MimeoEngine e;
+		e.prepare(48000.f);
+		MimeoControls c = monoWet();
+		c.zone = 0.6f;
+		c.repeats = rep;
+		MimeoOutputs o;
+		for (int i = 0; i < 48000 * 2; ++i)
+			e.process(c, MimeoOutputs(), o);
+		c.hold = true;
+		for (int i = 0; i < 48000 * 3; ++i) {
+			e.process(c, MimeoOutputs(), o);
+			CHECK(e.holdStartOff[0] - e.holdLen[0] >= -0.5);
+		}
+	}
+}
+
+// Self-oscillation from the noise floor near the top of Repeats; decays below.
+static void testSelfOscillation() {
+	auto level = [](float rep) {
+		MimeoEngine e;
+		e.prepare(48000.f);
+		MimeoControls c = monoWet();
+		c.leftConnected = false;
+		c.repeats = rep;
+		c.zone = 0.3f;
+		MimeoOutputs o;
+		double s = 0.0;
+		for (int i = 0; i < 48000 * 12; ++i) {
+			e.process(c, MimeoOutputs(), o);
+			if (i > 48000 * 10)
+				s += o.l * o.l;
+			CHECK(std::fabs(o.l) < 2.01f);
+		}
+		return std::sqrt(s / (48000.0 * 2.0));
+	};
+	CHECK(level(0.6f) < 0.001);
+	CHECK(level(1.f) > 0.1);
+}
+
 int main() {
 	testZones();
 	testImpulseAndFeedback();
 	testMaxFeedback();
 	testHoldFlipTempo();
+	testRateOut();
+	testColorAndSmearOnOutput();
+	testDopplerCv();
+	testRateDirection();
+	testSlowTempo();
+	testSkew();
+	testHoldWindow();
+	testSelfOscillation();
 	if (failures) {
 		std::cerr << failures << " Mimeoweave test(s) failed\n";
 		return 1;

@@ -16,15 +16,16 @@ For downloading public demos, install `yt-dlp` and `ffmpeg`. `afconvert` is avai
 ```bash
 make -C tools
 tools/render_reelweave input.wav output.wav \
-  --seconds 8 --sos 1 --gene 0 --vari 0.7777778 --morph 0.25 \
+  --seconds 8 --sos 1 --gene 0 --vari 0.751004 --morph 0.1486 \
   --splices 2,4,6 --organize 0 --seam-ms 4
 ```
 
 Useful options:
 
-- `--vari 1.0` — +12 semitones
-- `--vari 0.2222222` — unity reverse
-- `--vari 0` — full counterclockwise (about -26 semitones)
+- `--vari 1.0` — +12 semitones (2x forward)
+- `--vari 0.248996` — unity reverse
+- `--vari 0` — full counterclockwise (2x reverse)
+- `--vari 0.52` — just past the stop: very slow forward (about -26 semitones)
 - `--clock-hz 5` — clocked playback/time-stretch
 - `--organize-end 1` — ramp Organize for splice-transition tests
 - `--live-hz 440 --live-level 0.35` — add a live input for SOS tests

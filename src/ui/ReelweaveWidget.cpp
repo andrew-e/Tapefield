@@ -15,62 +15,71 @@ Vec P(float x, float y) {
 	return mm2px(Vec(x, y));
 }
 
+// Panel layout (mm). Gene/Slide/Organize on the left, the transport in the
+// middle, texture (Morph/SOS) on the right, and every jack along the bottom.
+namespace L {
+const Vec GENE(17, 56), SLIDE(17, 79), ORGANIZE(17, 101);
+const Vec GENE_ATT(32, 51), GENE_CV(32, 61), SLIDE_ATT(32, 74), SLIDE_CV(32, 84), ORGANIZE_CV(32, 101);
+const Vec VARI(61, 62), VARI_ATT(53, 79), VARI_CV(69, 79);
+const Vec MORPH(105, 56), SOS(105, 79), MORPH_CV(90, 56), SOS_CV(90, 79);
+const Vec REC(48, 96), SPLICE(61, 96), SHIFT(74, 96);
+const Vec CLOCK(90, 101), PLAY(105, 101);
+const float JY = 117.f;
+const float IN_L = 9, IN_R = 20, REC_IN = 37, SPLICE_IN = 49, SHIFT_IN = 61, CV_OUT = 77, EOSG = 89, OUT_L = 102, OUT_R = 113;
+} // namespace L
+
 struct PanelLabels : Widget {
+	void label(NVGcontext* vg, float x, float y, const char* t) {
+		nvgText(vg, mm2px(x), mm2px(y), t, NULL);
+	}
+
 	void draw(const DrawArgs& args) override {
 		std::shared_ptr<Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
 		if (!font)
 			return;
-		nvgFontFaceId(args.vg, font->handle);
-		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-		nvgFillColor(args.vg, nvgRGB(0xd8, 0xa5, 0x72));
+		NVGcontext* vg = args.vg;
+		nvgFontFaceId(vg, font->handle);
 
-		nvgFontSize(args.vg, mm2px(5.4f));
-		nvgText(args.vg, mm2px(8.f), mm2px(16.2f), "TAPE MICROSOUND PROCESSOR", NULL);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		nvgFontSize(vg, mm2px(5.2f));
+		nvgFillColor(vg, nvgRGB(0xf0, 0xd6, 0xae));
+		label(vg, 7.f, 8.6f, "REELWEAVE");
+		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		nvgFontSize(vg, mm2px(2.3f));
+		nvgFillColor(vg, nvgRGB(0xd8, 0xa5, 0x72));
+		label(vg, 115.f, 8.6f, "TAPE MICROSOUND PROCESSOR");
 
-		nvgFontSize(args.vg, mm2px(8.5f));
-		nvgFillColor(args.vg, nvgRGB(0xf0, 0xd6, 0xae));
-		nvgText(args.vg, mm2px(8.f), mm2px(11.2f), "REELWEAVE", NULL);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgFillColor(vg, nvgRGB(0xd8, 0xa5, 0x72));
+		nvgFontSize(vg, mm2px(2.5f));
+		label(vg, L::GENE.x, L::GENE.y - 9.5f, "GENE");
+		label(vg, L::SLIDE.x, L::SLIDE.y - 9.5f, "SLIDE");
+		label(vg, L::ORGANIZE.x, L::ORGANIZE.y - 9.5f, "ORGANIZE");
+		label(vg, L::VARI.x, L::VARI.y - 12.f, "VARI-SPEED");
+		label(vg, L::MORPH.x, L::MORPH.y - 9.5f, "MORPH");
+		label(vg, L::SOS.x, L::SOS.y - 9.5f, "S.O.S.");
+		label(vg, L::REC.x, L::REC.y - 5.f, "REC");
+		label(vg, L::SPLICE.x, L::SPLICE.y - 5.f, "SPLICE");
+		label(vg, L::SHIFT.x, L::SHIFT.y - 5.f, "SHIFT");
 
-		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-		nvgFillColor(args.vg, nvgRGB(0xb8, 0xc9, 0xc9));
-		nvgFontSize(args.vg, mm2px(2.6f));
+		nvgFillColor(vg, nvgRGB(0x8f, 0xa8, 0xa8));
+		nvgFontSize(vg, mm2px(1.7f));
+		label(vg, L::GENE_CV.x, L::GENE_CV.y + 4.8f, "CV");
+		label(vg, L::SLIDE_CV.x, L::SLIDE_CV.y + 5.f, "CV");
+		label(vg, L::ORGANIZE_CV.x, L::ORGANIZE_CV.y - 5.f, "CV");
+		label(vg, L::VARI_CV.x, L::VARI_CV.y + 5.f, "CV");
+		label(vg, L::VARI_ATT.x, L::VARI_ATT.y + 4.5f, "AMT");
+		label(vg, L::MORPH_CV.x, L::MORPH_CV.y + 5.f, "CV");
+		label(vg, L::SOS_CV.x, L::SOS_CV.y + 5.f, "CV");
+		label(vg, L::CLOCK.x, L::CLOCK.y - 5.f, "CLOCK");
+		label(vg, L::PLAY.x, L::PLAY.y - 5.f, "PLAY");
 
-		const char* topLabels[] = {"GENE-SIZE", "SOS", "VARI-SPEED", "MORPH"};
-		float topX[] = {18.f, 43.f, 68.f, 96.f};
-		for (int i = 0; i < 4; i++)
-			nvgText(args.vg, mm2px(topX[i]), mm2px(49.0f), topLabels[i], NULL);
-
-		nvgText(args.vg, mm2px(18.f), mm2px(77.2f), "SLIDE", NULL);
-		nvgText(args.vg, mm2px(96.f), mm2px(77.2f), "ORGANIZE", NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0x8f, 0xa8, 0xa8));
-		nvgFontSize(args.vg, mm2px(1.8f));
-		nvgText(args.vg, mm2px(31.f), mm2px(66.4f), "GENE CV", NULL);
-		nvgText(args.vg, mm2px(68.f), mm2px(79.4f), "VARI CV", NULL);
-		nvgText(args.vg, mm2px(31.f), mm2px(92.4f), "SLIDE CV", NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0xd8, 0xa5, 0x72));
-		nvgFontSize(args.vg, mm2px(2.6f));
-		nvgText(args.vg, mm2px(42.f), mm2px(103.2f), "REC", NULL);
-		nvgText(args.vg, mm2px(58.f), mm2px(103.2f), "SPLICE", NULL);
-		nvgText(args.vg, mm2px(74.f), mm2px(103.2f), "SHIFT", NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0x8f, 0xa8, 0xa8));
-		nvgFontSize(args.vg, mm2px(2.15f));
-		nvgText(args.vg, mm2px(9.f), mm2px(39.2f), "IN L", NULL);
-		nvgText(args.vg, mm2px(19.f), mm2px(39.2f), "IN R", NULL);
-		nvgText(args.vg, mm2px(103.f), mm2px(39.2f), "OUT L", NULL);
-		nvgText(args.vg, mm2px(113.f), mm2px(39.2f), "OUT R", NULL);
-
-		const char* row1[] = {"SOS", "GENE", "VARI", "MORPH", "SLIDE", "ORG", "CLK", "PLAY"};
-		float row1X[] = {12, 26, 40, 54, 68, 82, 96, 110};
-		for (int i = 0; i < 8; i++)
-			nvgText(args.vg, mm2px(row1X[i]), mm2px(107.6f), row1[i], NULL);
-
-		const char* row2[] = {"REC", "SPL", "SHIFT", "CV", "EOSG"};
-		float row2X[] = {12, 26, 40, 54, 68};
-		for (int i = 0; i < 5; i++)
-			nvgText(args.vg, mm2px(row2X[i]), mm2px(118.0f), row2[i], NULL);
+		nvgFillColor(vg, nvgRGB(0xb8, 0xc9, 0xc9));
+		nvgFontSize(vg, mm2px(1.8f));
+		const char* names[] = {"IN L", "IN R", "REC", "SPLICE", "SHIFT", "CV OUT", "EOSG", "OUT L", "OUT R"};
+		float xs[] = {L::IN_L, L::IN_R, L::REC_IN, L::SPLICE_IN, L::SHIFT_IN, L::CV_OUT, L::EOSG, L::OUT_L, L::OUT_R};
+		for (int i = 0; i < 9; i++)
+			label(vg, xs[i], L::JY - 5.f, names[i]);
 	}
 };
 
@@ -82,34 +91,33 @@ struct TapeDisplay : Widget {
 	void draw(const DrawArgs& args) override {
 		UiSnapshot s;
 		if (module) {
-			int idx = module->snapshotIndex.load(std::memory_order_acquire);
-			s = module->snapshots[idx];
+			readSnapshot(module, s);
 		}
 
 		NVGcontext* vg = args.vg;
 		float w = box.size.x;
 		float h = box.size.y;
+		double t = system::getTime();
 
 		nvgBeginPath(vg);
 		nvgRoundedRect(vg, 1.f, 1.f, w - 2.f, h - 2.f, mm2px(2.f));
 		nvgFillColor(vg, nvgRGB(0x03, 0x0d, 0x0e));
 		nvgFill(vg);
-		nvgStrokeColor(vg, s.recording ? nvgRGB(0xe8, 0x5f, 0x4a) : nvgRGB(0x4b, 0x7a, 0x7b));
+		bool fullFlash = s.reelFull && std::fmod(t, 0.25) < 0.125;
+		nvgStrokeColor(vg, fullFlash ? nvgRGB(0xff, 0xff, 0xff) : (s.recording ? nvgRGB(0xe8, 0x5f, 0x4a) : nvgRGB(0x4b, 0x7a, 0x7b)));
 		nvgStrokeWidth(vg, s.recording ? 2.2f : 1.2f);
 		nvgStroke(vg);
 
 		float margin = mm2px(3.f);
-		float top = mm2px(3.f);
-		float railY = h * 0.55f;
+		float top = mm2px(2.6f);
+		float railY = h * 0.56f;
 		float railL = margin + mm2px(9.f);
 		float railR = w - margin - mm2px(9.f);
 
 		// Tape reels.
 		float reelR = mm2px(5.2f);
-		float reelLX = margin + reelR;
-		float reelRX = w - margin - reelR;
-		float reelY = h * 0.5f;
-		for (float x : {reelLX, reelRX}) {
+		float reelY = h * 0.56f;
+		for (float x : {margin + reelR, w - margin - reelR}) {
 			nvgBeginPath(vg);
 			nvgCircle(vg, x, reelY, reelR);
 			nvgStrokeColor(vg, nvgRGB(0x3f, 0x67, 0x68));
@@ -144,6 +152,7 @@ struct TapeDisplay : Widget {
 		int selected = std::max(0, std::min(slots - 1, s.reelSelect));
 		int divisions = s.reelMode ? slots : count;
 		int highlight = s.reelMode ? selected : current;
+		bool newSlotPulse = s.reelMode && selected >= s.reelBankCount;
 
 		for (int i = 1; i < divisions; i++) {
 			float x = railL + (railR - railL) * ((float) i / divisions);
@@ -158,11 +167,13 @@ struct TapeDisplay : Widget {
 		float currentEnd = railL + (railR - railL) * ((float) (highlight + 1) / divisions);
 		nvgBeginPath(vg);
 		nvgRect(vg, currentStart, railY - mm2px(1.2f), currentEnd - currentStart, mm2px(2.4f));
-		nvgFillColor(vg, s.reelMode ? nvgRGB(0x7d, 0x5a, 0x38) : nvgRGB(0x2d, 0x76, 0x7a));
+		NVGcolor hl = s.reelMode ? nvgRGB(0x7d, 0x5a, 0x38) : nvgRGB(0x2d, 0x76, 0x7a);
+		if (newSlotPulse)
+			hl = nvgRGBf(0.55f + 0.45f * (float) std::fabs(std::sin(t * 4.0)), 0.6f, 0.7f);
+		nvgFillColor(vg, hl);
 		nvgFill(vg);
 
 		if (!s.reelMode) {
-			// Gene window and playhead within the current splice.
 			float geneX = currentStart + (currentEnd - currentStart) * s.geneStart;
 			float geneW = std::max(1.f, (currentEnd - currentStart) * s.geneLength);
 			nvgBeginPath(vg);
@@ -179,49 +190,71 @@ struct TapeDisplay : Widget {
 			nvgStroke(vg);
 		}
 
-		// Text.
 		std::shared_ptr<Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
 		if (!font)
 			return;
 		nvgFontFaceId(vg, font->handle);
-		nvgFontSize(vg, mm2px(2.7f));
+		nvgFontSize(vg, mm2px(2.6f));
 		nvgFillColor(vg, nvgRGB(0xb8, 0xc9, 0xc9));
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 		std::string line1;
 		if (s.reelMode) {
-			int slots = s.reelBankCount + 1;
 			if (s.reelSelect >= s.reelBankCount)
 				line1 = string::f("REEL MODE  NEW REEL  %d/%d", s.reelSelect + 1, slots);
 			else
-				line1 = string::f("REEL MODE  SLOT %02d/%02d", s.reelSelect + 1, slots);
+				line1 = string::f("REEL MODE  REEL %02d/%02d", s.reelSelect + 1, std::max(1, s.reelBankCount));
 		}
 		else {
-			line1 = string::f("REEL 01  SPLICE %02d/%02d", current + 1, count);
+			int reel = s.activeReelSlot >= 0 ? s.activeReelSlot + 1 : 1;
+			line1 = string::f("%s %02d  SPLICE %02d/%02d", s.folderMode ? "CARD" : "REEL", reel, current + 1, count);
 		}
 		nvgText(vg, margin, top, line1.c_str(), NULL);
 
+		// Speed chip: stop / unity / octave colours (original palette).
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 		std::string speed;
+		float as = std::fabs(s.speed);
+		NVGcolor speedColor = nvgRGB(0xb8, 0xc9, 0xc9);
 		if (s.timeStretch)
 			speed = string::f("STRETCH %.2fx", s.stretchFactor);
-		else if (std::fabs(s.speed) < 0.001f)
+		else if (as < 0.001f) {
 			speed = "STOP";
-		else
-			speed = string::f("%.2fx %s", std::fabs(s.speed), s.speed < 0.f ? "REV" : "FWD");
+			speedColor = nvgRGB(0xe8, 0x6a, 0x52);
+		}
+		else {
+			speed = string::f("%.2fx %s", as, s.speed < 0.f ? "REV" : "FWD");
+			if (std::fabs(as - 1.f) < 0.01f)
+				speedColor = nvgRGB(0x7a, 0xd8, 0x8a);
+			else if (std::fabs(as - 2.f) < 0.02f)
+				speedColor = nvgRGB(0x8a, 0xc8, 0xe8);
+			else if (std::fabs(as - 0.5f) < 0.01f)
+				speedColor = nvgRGB(0xe8, 0xb8, 0x9a);
+		}
+		nvgFillColor(vg, speedColor);
 		nvgText(vg, w - margin, top, speed.c_str(), NULL);
 
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM);
 		nvgFillColor(vg, s.recording ? nvgRGB(0xff, 0x8b, 0x6e) : nvgRGB(0x5f, 0x86, 0x87));
-		const char* mode = s.reelMode ? "REEL MODE" : (s.recording ? "RECORD" : (s.armed ? "ARMED" : (s.playing ? "PLAY" : "STOPPED")));
-		nvgText(vg, margin, h - mm2px(2.f), mode, NULL);
+		const char* mode = s.reelFull ? "REEL FULL" : (s.reelMode ? "REEL MODE" : (s.recording ? "RECORD" : (s.armed ? "ARMED" : (s.playing ? "PLAY" : "STOPPED"))));
+		nvgText(vg, margin, h - mm2px(1.6f), mode, NULL);
 
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BOTTOM);
-		std::string right = string::f("%d GENE%s", s.activeVoices, s.activeVoices == 1 ? "" : "S");
-		if (s.timeStretch)
-			right += "  TS";
+		nvgFillColor(vg, nvgRGB(0x5f, 0x86, 0x87));
+		std::string right;
+		if (s.morphDensity < 0.99f)
+			right = "GAP";
+		else if (s.morphDensity < 1.01f)
+			right = "SEAMLESS";
+		else
+			right = string::f("x%.1f", s.morphDensity);
+		right += string::f("  %d GENE%s", s.activeVoices, s.activeVoices == 1 ? "" : "S");
 		if (s.clockConnected)
 			right += "  CLK";
-		nvgText(vg, w - margin, h - mm2px(2.f), right.c_str(), NULL);
+		if (s.deleteLocked)
+			right += "  DEL LOCK";
+		if (s.busy)
+			right += "  BUSY";
+		nvgText(vg, w - margin, h - mm2px(1.6f), right.c_str(), NULL);
 	}
 };
 
@@ -239,100 +272,62 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	labels->setSize(box.size);
 	addChild(labels);
 
-	display = createWidget<TapeDisplay>(P(28.f, 20.f));
+	display = createWidget<TapeDisplay>(P(6.f, 13.f));
 	display->module = module;
-	display->setSize(mm2px(Vec(66.f, 27.f)));
+	display->setSize(mm2px(Vec(110.f, 27.f)));
 	addChild(display);
 
-	addParam(createParamCentered<Davies1900hLargeBlackKnob>(P(18, 60), module, Reelweave::GENE_PARAM));
-	addParam(createParamCentered<Davies1900hLargeBlackKnob>(P(43, 60), module, Reelweave::SOS_PARAM));
-	addParam(createParamCentered<RoundHugeBlackKnob>(P(68, 60), module, Reelweave::VARI_PARAM));
-	addParam(createParamCentered<Davies1900hLargeBlackKnob>(P(96, 60), module, Reelweave::MORPH_PARAM));
-	addParam(createParamCentered<Davies1900hLargeBlackKnob>(P(18, 84), module, Reelweave::SLIDE_PARAM));
-	addParam(createParamCentered<Davies1900hLargeBlackKnob>(P(96, 84), module, Reelweave::ORGANIZE_PARAM));
-	addParam(createParamCentered<Trimpot>(P(31, 60), module, Reelweave::GENE_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(68, 73), module, Reelweave::VARI_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(31, 84), module, Reelweave::SLIDE_ATT_PARAM));
+	auto at = [](Vec v) { return mm2px(v); };
+	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::GENE), module, Reelweave::GENE_PARAM));
+	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::SLIDE), module, Reelweave::SLIDE_PARAM));
+	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::ORGANIZE), module, Reelweave::ORGANIZE_PARAM));
+	addParam(createParamCentered<RoundHugeBlackKnob>(at(L::VARI), module, Reelweave::VARI_PARAM));
+	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::MORPH), module, Reelweave::MORPH_PARAM));
+	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::SOS), module, Reelweave::SOS_PARAM));
+	addParam(createParamCentered<Trimpot>(at(L::GENE_ATT), module, Reelweave::GENE_ATT_PARAM));
+	addParam(createParamCentered<Trimpot>(at(L::SLIDE_ATT), module, Reelweave::SLIDE_ATT_PARAM));
+	addParam(createParamCentered<Trimpot>(at(L::VARI_ATT), module, Reelweave::VARI_ATT_PARAM));
 
-	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<RedLight>>>(P(42, 98.5), module, Reelweave::REC_BUTTON_PARAM, Reelweave::REC_LIGHT));
-	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<YellowLight>>>(P(58, 98.5), module, Reelweave::SPLICE_BUTTON_PARAM, Reelweave::SPLICE_LIGHT));
-	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(P(74, 98.5), module, Reelweave::SHIFT_BUTTON_PARAM, Reelweave::SHIFT_LIGHT));
+	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<RedLight>>>(at(L::REC), module, Reelweave::REC_BUTTON_PARAM, Reelweave::REC_LIGHT));
+	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<YellowLight>>>(at(L::SPLICE), module, Reelweave::SPLICE_BUTTON_PARAM, Reelweave::SPLICE_LIGHT));
+	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(at(L::SHIFT), module, Reelweave::SHIFT_BUTTON_PARAM, Reelweave::SHIFT_LIGHT));
 
-	addInput(createInputCentered<PJ301MPort>(P(9, 32), module, Reelweave::AUDIO_L_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(19, 32), module, Reelweave::AUDIO_R_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(103, 32), module, Reelweave::AUDIO_L_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(113, 32), module, Reelweave::AUDIO_R_OUTPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::GENE_CV), module, Reelweave::GENE_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::SLIDE_CV), module, Reelweave::SLIDE_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::ORGANIZE_CV), module, Reelweave::ORGANIZE_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::VARI_CV), module, Reelweave::VARI_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::MORPH_CV), module, Reelweave::MORPH_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::SOS_CV), module, Reelweave::SOS_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::CLOCK), module, Reelweave::CLOCK_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::PLAY), module, Reelweave::PLAY_INPUT));
 
-	addInput(createInputCentered<PJ301MPort>(P(12, 112.5), module, Reelweave::SOS_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(26, 112.5), module, Reelweave::GENE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(40, 112.5), module, Reelweave::VARI_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(54, 112.5), module, Reelweave::MORPH_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(68, 112.5), module, Reelweave::SLIDE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(82, 112.5), module, Reelweave::ORGANIZE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(96, 112.5), module, Reelweave::CLOCK_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(110, 112.5), module, Reelweave::PLAY_INPUT));
-
-	addInput(createInputCentered<PJ301MPort>(P(12, 122.0), module, Reelweave::REC_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(26, 122.0), module, Reelweave::SPLICE_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(40, 122.0), module, Reelweave::SHIFT_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(54, 122.0), module, Reelweave::CV_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(68, 122.0), module, Reelweave::EOSG_OUTPUT));
-}
-
-void ReelweaveWidget::step() {
-	if (reelweave) {
-		int idx = reelweave->snapshotIndex.load(std::memory_order_acquire);
-		UiSnapshot s = reelweave->snapshots[idx];
-
-		if (!reelUiInitialized) {
-			reelUiInitialized = true;
-			lastReelDeleteRequest = s.reelDeleteRequest;
-		}
-
-		if (s.reelMode) {
-			if (!wasReelMode) {
-				wasReelMode = true;
-				lastPreviewSlot = s.reelSelect;
-			}
-			else if (s.reelSelect != lastPreviewSlot) {
-				lastPreviewSlot = s.reelSelect;
-				reelweave->previewReelSlot(s.reelSelect);
-			}
-		}
-		else if (wasReelMode) {
-			wasReelMode = false;
-			reelweave->commitReelSlot(lastPreviewSlot);
-			lastPreviewSlot = -1;
-		}
-
-		if (s.reelDeleteRequest != lastReelDeleteRequest) {
-			lastReelDeleteRequest = s.reelDeleteRequest;
-			reelweave->deleteReelSlot(s.reelSelect);
-			lastPreviewSlot = -1;
-		}
-
-		reelweave->unloadRetired();
-	}
-	ModuleWidget::step();
+	addInput(createInputCentered<PJ301MPort>(P(L::IN_L, L::JY), module, Reelweave::AUDIO_L_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(L::IN_R, L::JY), module, Reelweave::AUDIO_R_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(L::REC_IN, L::JY), module, Reelweave::REC_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(L::SPLICE_IN, L::JY), module, Reelweave::SPLICE_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(L::SHIFT_IN, L::JY), module, Reelweave::SHIFT_INPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(L::CV_OUT, L::JY), module, Reelweave::CV_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(L::EOSG, L::JY), module, Reelweave::EOSG_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(L::OUT_L, L::JY), module, Reelweave::AUDIO_L_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(L::OUT_R, L::JY), module, Reelweave::AUDIO_R_OUTPUT));
 }
 
 void ReelweaveWidget::appendContextMenu(Menu* menu) {
-	if (!reelweave)
+	Reelweave* m = reelweave;
+	if (!m)
 		return;
+	auto optionsChanged = [m]() { m->writeOptionsFile(); };
+
 	menu->addChild(new MenuSeparator);
 	menu->addChild(createMenuLabel("Reel"));
-
-	menu->addChild(createMenuItem("Load reel (WAV)", "", [=]() {
+	menu->addChild(createMenuItem("Load reel (WAV)...", "", [=]() {
 		char* path = osdialog_file(OSDIALOG_OPEN, NULL, NULL, NULL);
 		if (!path)
 			return;
-		std::string error;
-		if (!reelweave->loadReelFromPath(path, error))
-			osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, ("Could not load reel:\n" + error).c_str());
+		m->requestLoad(path);
 		std::free(path);
 	}));
-
-	menu->addChild(createMenuItem("Save reel as WAV", "", [=]() {
+	menu->addChild(createMenuItem("Save reel as WAV...", "", [=]() {
 		char* path = osdialog_file(OSDIALOG_SAVE, NULL, "reel.wav", NULL);
 		if (!path)
 			return;
@@ -340,46 +335,122 @@ void ReelweaveWidget::appendContextMenu(Menu* menu) {
 		std::free(path);
 		if (out.size() < 4 || out.substr(out.size() - 4) != ".wav")
 			out += ".wav";
-		std::string error;
-		if (!reelweave->saveReelToPath(out, error))
-			osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, ("Could not save reel:\n" + error).c_str());
+		m->requestExport(out);
 	}));
-
 	menu->addChild(createMenuItem("Clear reel", "", [=]() {
 		if (osdialog_message(OSDIALOG_INFO, OSDIALOG_OK_CANCEL, "Clear the current reel and all splices?") == 1)
-			reelweave->clearReel();
+			m->requestClear();
+	}));
+	menu->addChild(createBoolPtrMenuItem("Embed reel in patch", "", &m->embedAudio));
+
+	menu->addChild(createSubmenuItem("Reel folder (card-compatible)", "", [=](Menu* sub) {
+		std::string folder;
+		{
+			std::lock_guard<std::mutex> lock(m->configMutex);
+			folder = m->folderPath;
+		}
+		sub->addChild(createMenuLabel(folder.empty() ? "No folder" : folder));
+		sub->addChild(createMenuItem("Use reel folder...", "", [=]() {
+			char* path = osdialog_file(OSDIALOG_OPEN_DIR, NULL, NULL, NULL);
+			if (!path)
+				return;
+			m->requestFolder(path);
+			std::free(path);
+		}));
+		if (!folder.empty()) {
+			sub->addChild(createMenuItem("Stop using folder", "", [=]() {
+				std::lock_guard<std::mutex> lock(m->configMutex);
+				m->folderPath.clear();
+			}));
+			sub->addChild(createMenuItem("Write options.txt", "", [=]() { m->writeOptionsFile(); }));
+		}
+		sub->addChild(createMenuLabel("Reels are mg1.wav ... mg9.wav, mga.wav ... mgw.wav"));
+		sub->addChild(createMenuLabel("48 kHz 32-bit float stereo, splices as cue points"));
 	}));
 
-	menu->addChild(createBoolPtrMenuItem("Embed reel in patch", "", &reelweave->embedAudio));
+	menu->addChild(createSubmenuItem("Reel bank", "", [=](Menu* sub) {
+		std::vector<std::string> paths;
+		int active;
+		{
+			std::lock_guard<std::mutex> lock(m->configMutex);
+			paths = m->reelPaths;
+			active = m->activeReelSlot;
+		}
+		for (int i = 0; i < (int) paths.size(); i++) {
+			std::string label = string::f("%02d  %s", i + 1, paths[i].empty() ? "New reel" : system::getFilename(paths[i]).c_str());
+			sub->addChild(createCheckMenuItem(label, "", [=]() { return active == i; }, [=]() { m->requestSlot(i); }));
+		}
+		sub->addChild(new MenuSeparator);
+		sub->addChild(createMenuItem("New reel slot", "", [=]() { m->requestSlot((int) paths.size()); }));
+		sub->addChild(createMenuItem("Delete current slot", "", [=]() {
+			Reelweave::Job j;
+			j.type = Reelweave::Job::DELETE_SLOT;
+			j.slot = active;
+			m->postJob(j);
+		}));
+	}));
 
 	menu->addChild(new MenuSeparator);
 	menu->addChild(createMenuLabel("Input"));
 	menu->addChild(createIndexPtrSubmenuItem("Input gain",
 		{"Low (-3 dB)", "Modular (0 dB)", "Medium (+6 dB)", "High (+12 dB)"},
-		&reelweave->inputGainStep));
-	menu->addChild(createBoolPtrMenuItem("Record input only", "", &reelweave->inputOnly));
+		&m->inputGainStep));
+	menu->addChild(createIndexSubmenuItem("Seam crossfade", {"1 ms", "2 ms", "4 ms", "8 ms", "16 ms"},
+		[=]() {
+			const int v[] = {1, 2, 4, 8, 16};
+			for (int i = 0; i < 5; ++i)
+				if (m->seamMs <= v[i])
+					return i;
+			return 4;
+		},
+		[=](size_t i) {
+			const int v[] = {1, 2, 4, 8, 16};
+			m->seamMs = v[i];
+		}));
 
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createSubmenuItem("Reel bank", "", [=](Menu* submenu) {
-		for (int i = 0; i < (int) reelweave->reelPaths.size(); i++) {
-			std::string label = string::f("%02d  %s", i + 1, reelweave->reelPaths[i].empty() ? "New reel" : system::getFilename(reelweave->reelPaths[i]).c_str());
-			submenu->addChild(createMenuItem(label, "", [=]() {
-				reelweave->previewReelSlot(i);
-			}));
-		}
-		submenu->addChild(new MenuSeparator);
-		submenu->addChild(createMenuItem("New reel slot", "", [=]() {
-			reelweave->previewReelSlot((int) reelweave->reelPaths.size());
+	menu->addChild(createSubmenuItem("Options", "", [=](Menu* sub) {
+		TapeOptions* o = &m->options;
+		auto opt = [&](const char* name, std::vector<std::string> labels, int* field) {
+			sub->addChild(createIndexSubmenuItem(name, labels,
+				[=]() { return *field; },
+				[=](size_t i) {
+					*field = (int) i;
+					optionsChanged();
+				}));
+		};
+		opt("Vari-Speed response (vsop)", {"Classic bidirectional", "Bidirectional, 1 V/oct CV", "Forward only, 1 V/oct CV"}, &o->vsop);
+		opt("Record source (inop)", {"Sound-on-sound mix", "Input only"}, &o->inop);
+		opt("Right input (pmin)", {"Audio", "Play-position modulation (left unpatched)"}, &o->pmin);
+		opt("Organize timing (omod)", {"End of gene", "Immediate"}, &o->omod);
+		opt("Gene window (gnsm)", {"Classic", "Smooth"}, &o->gnsm);
+		opt("Record buttons (rsop)", {"REC = current splice", "REC = new splice (swapped)"}, &o->rsop);
+		opt("Play input (pmod)", {"Classic (gate)", "Momentary", "Trigger loop"}, &o->pmod);
+		opt("Clock function (ckop)", {"Morph decides", "Gene shift only", "Time stretch only"}, &o->ckop);
+		opt("CV out (cvop)", {"Envelope", "Gene ramp"}, &o->cvop);
+		sub->addChild(createSubmenuItem("Chord ratios (mcr1-3)", string::f("%g/%g/%g", o->mcr[0], o->mcr[1], o->mcr[2]), [=](Menu* sub2) {
+			struct Preset {
+				const char* name;
+				float r[3];
+			};
+			static const Preset presets[] = {
+				{"Octave, fifth, two octaves (2/3/4)", {2.f, 3.f, 4.f}},
+				{"Octaves (2/2/2)", {2.f, 2.f, 2.f}},
+				{"Fifths (1.5/2/3)", {1.5f, 2.f, 3.f}},
+				{"Down and up (0.5/2/4)", {0.5f, 2.f, 4.f}},
+				{"Reversed copies (-1/2/-2)", {-1.f, 2.f, -2.f}},
+				{"Unison (1/1/1)", {1.f, 1.f, 1.f}},
+			};
+			for (const Preset& p : presets) {
+				bool on = o->mcr[0] == p.r[0] && o->mcr[1] == p.r[1] && o->mcr[2] == p.r[2];
+				sub2->addChild(createCheckMenuItem(p.name, "", [=]() { return on; }, [=]() {
+					for (int i = 0; i < 3; ++i)
+						o->mcr[i] = p.r[i];
+					optionsChanged();
+				}));
+			}
 		}));
-		submenu->addChild(createMenuItem("Delete current slot", "", [=]() {
-			reelweave->deleteReelSlot(reelweave->activeReelSlot);
-		}));
+		sub->addChild(createBoolPtrMenuItem("After a split, keep playing the left part", "", &o->splitStaysLeft));
 	}));
-
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("About"));
-	menu->addChild(createMenuLabel("Independent tape/microsound instrument."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
 
 } // namespace tapefield

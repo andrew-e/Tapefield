@@ -7,22 +7,34 @@
 
 namespace tapefield {
 
-/** Fixed-capacity stereo tape buffer. All storage is allocated off the audio thread. */
+/**
+ * Fixed-capacity stereo tape buffer. The reel always runs at 48 kHz,
+ * whatever Rack's engine rate is, so
+ * saving and loading are bit-exact and a sample-rate change never resamples
+ * the reel. All storage is allocated off the audio thread.
+ */
 struct ReelBuffer {
 	static constexpr float MAX_SECONDS = 2.9f * 60.f;
+	static constexpr int RATE = 48000;
 
-	int sampleRate = 48000;
+	int sampleRate = RATE;
 	int capacityFrames = 0;
 	int lengthFrames = 0;
 	std::vector<float> samples;
 	bool dirty = false;
 
-	void resize(int rate) {
-		sampleRate = std::max(1, rate);
-		capacityFrames = (int) std::ceil(MAX_SECONDS * sampleRate);
+	void allocate() {
+		sampleRate = RATE;
+		capacityFrames = (int) std::ceil(MAX_SECONDS * RATE);
 		samples.assign((size_t) capacityFrames * 2, 0.f);
 		lengthFrames = 0;
 		dirty = false;
+	}
+
+	// Kept for existing callers; the rate argument is ignored (always 48 kHz).
+	void resize(int rate) {
+		(void) rate;
+		allocate();
 	}
 
 	void clear() {

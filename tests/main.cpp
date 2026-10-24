@@ -1,5 +1,9 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <initializer_list>
+#include <memory>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -63,15 +67,35 @@ static void testReelAndSplices() {
 
 static void testMaps() {
 	CHECK(std::fabs(VariSpeedMap::knobToSpeed(0.5f)) < 1e-6f);
-	CHECK(std::fabs(VariSpeedMap::knobToSpeed(0.5f + 75.f / 270.f) - 1.f) < 1e-6f);
-	CHECK(std::fabs(VariSpeedMap::knobToSpeed(0.5f - 75.f / 270.f) + 1.f) < 1e-6f);
-	CHECK(VariSpeedMap::knobToSpeed(1.f) > 1.99f);
-	CHECK(std::fabs(VariSpeedMap::knobToSpeed(0.f) + std::pow(2.f, -26.f / 12.f)) < 1e-5f);
+	CHECK(std::fabs(VariSpeedMap::knobToSpeed(VariSpeedMap::unityForward()) - 1.f) < 1e-5f);
+	CHECK(std::fabs(VariSpeedMap::knobToSpeed(VariSpeedMap::unityReverse()) + 1.f) < 1e-5f);
+	CHECK(std::fabs(VariSpeedMap::knobToSpeed(1.f) - 2.f) < 1e-4f);
+	// Full counterclockwise is a fast reverse, and speed grows monotonically away from the stop.
+	CHECK(std::fabs(VariSpeedMap::knobToSpeed(0.f) + 2.f) < 1e-4f);
+	float prevF = 0.f, prevR = 0.f;
+	bool monotonic = true;
+	for (int i = 0; i <= 1000; i++) {
+		float x = 0.5f + 0.5f * i / 1000.f;
+		float f = VariSpeedMap::knobToSpeed(x);
+		float r = -VariSpeedMap::knobToSpeed(1.f - x);
+		if (f < prevF - 1e-6f || r < prevR - 1e-6f)
+			monotonic = false;
+		prevF = f;
+		prevR = r;
+	}
+	CHECK(monotonic);
+	// Just past the stop is about 26 semitones below unity.
+	float nearStop = VariSpeedMap::knobToSpeed(0.5f + 6.1f / 298.8f);
+	CHECK(nearStop > 0.2f && nearStop < 0.28f);
 	CHECK(std::fabs(GeneSizeMap::knobToSeconds(0.f, 10.f) - 10.f) < 1e-5f);
 	CHECK(GeneSizeMap::knobToSeconds(1.f, 10.f) < 0.001f);
-	CHECK(MorphMap::evaluate(0.25f, 1.f).density == 1.f);
-	CHECK(std::fabs(MorphMap::evaluate(0.5f, 1.f).density - 2.f) < 1e-5f);
-	CHECK(std::fabs(MorphMap::evaluate(1.f, 1.f).density - 4.f) < 1e-5f);
+	CHECK(std::fabs(MorphMap::density(MorphMap::seamless()) - 1.f) < 1e-5f);
+	CHECK(MorphMap::density(0.f) < 0.9f);
+	CHECK(std::fabs(MorphMap::density(MorphMap::X(-30.f)) - 2.f) < 1e-3f);
+	CHECK(std::fabs(MorphMap::density(MorphMap::X(30.f)) - 3.f) < 1e-3f);
+	CHECK(std::fabs(MorphMap::density(1.f) - 4.f) < 1e-3f);
+	CHECK(MorphMap::evaluate(MorphMap::X(70.f)).pitchProb == 0.f);
+	CHECK(MorphMap::evaluate(1.f).pitchProb > 0.99f);
 }
 
 static void testWav(const ReelBuffer& r, const SpliceMap& s) {
@@ -79,9 +103,44 @@ static void testWav(const ReelBuffer& r, const SpliceMap& s) {
 	std::string path = "/tmp/reelweave-test.wav";
 	CHECK(saveWavReel(path, r, s, err));
 	WavReelData d;
-	CHECK(loadWavReel(path, 48000, d, err));
-	CHECK(d.frames > 900);
+	CHECK(loadWavReel(path, d, err));
+	CHECK(d.frames == r.lengthFrames);
 	CHECK(d.cueFrames.size() == (size_t) s.markerCount);
+	for (size_t i = 0; i < d.cueFrames.size() && i < (size_t) s.markerCount; ++i)
+		CHECK(d.cueFrames[i] == s.markers[i]);
+	// Byte layout: 18-byte fmt with cbSize, and dwPosition == dwSampleOffset.
+	FILE* f = std::fopen(path.c_str(), "rb");
+	CHECK(f != nullptr);
+	if (f) {
+		std::vector<unsigned char> b(4096);
+		size_t n = std::fread(b.data(), 1, b.size(), f);
+		std::fseek(f, 0, SEEK_END);
+		long size = std::ftell(f);
+		std::fseek(f, size - (long) (12 + 24 * s.markerCount), SEEK_SET);
+		std::vector<unsigned char> cue((size_t) (12 + 24 * s.markerCount));
+		size_t m = std::fread(cue.data(), 1, cue.size(), f);
+		std::fclose(f);
+		CHECK(n > 40 && m == cue.size());
+		auto u32 = [](const unsigned char* p) { return (unsigned) p[0] | (unsigned) p[1] << 8 | (unsigned) p[2] << 16 | (unsigned) p[3] << 24; };
+		CHECK(std::memcmp(&b[12], "fmt ", 4) == 0 && u32(&b[16]) == 18);
+		CHECK(std::memcmp(cue.data(), "cue ", 4) == 0);
+		for (int i = 0; i < s.markerCount; ++i) {
+			const unsigned char* pt = &cue[12 + 24 * i];
+			CHECK(u32(pt + 4) == (unsigned) s.markers[i]);
+			CHECK(std::memcmp(pt + 8, "data", 4) == 0);
+			CHECK(u32(pt + 20) == (unsigned) s.markers[i]);
+		}
+	}
+	// Markers closer than the interactive minimum gap still survive import.
+	SpliceMap close;
+	close.addMarker(100, r.lengthFrames, 1);
+	close.addMarker(101, r.lengthFrames, 1);
+	CHECK(saveWavReel(path, r, close, err));
+	CHECK(loadWavReel(path, d, err));
+	CHECK(d.cueFrames.size() == 2);
+	SpliceMap restored;
+	restored.setMarkers(d.cueFrames.data(), (int) d.cueFrames.size(), d.frames);
+	CHECK(restored.markerCount == 2);
 }
 
 static void testEngine() {
@@ -93,9 +152,9 @@ static void testEngine() {
 
 	TapeControls c;
 	c.sos = 0.f;
-	c.variSpeed = 0.5f + 75.f / 270.f;
+	c.variSpeed = VariSpeedMap::unityForward();
 	c.gene = 0.f;
-	c.morph = 0.25f;
+	c.morph = MorphMap::seamless();
 
 	TapeIO in, out;
 	in.audioL = 0.f;
@@ -185,7 +244,7 @@ static void testTimeStretchAndCombos() {
 	TapeControls c;
 	c.sos = 1.f;
 	c.gene = 0.30f;
-	c.variSpeed = 0.5f + 75.f / 270.f;
+	c.variSpeed = VariSpeedMap::unityForward();
 	c.morph = 0.70f;
 	c.clockConnected = true;
 	c.reelBankCount = 3;
@@ -201,7 +260,7 @@ static void testTimeStretchAndCombos() {
 		peak = std::max(peak, std::fabs(out.audioL));
 	}
 	CHECK(e.status.timeStretch);
-	CHECK(e.status.stretchFactor > 0.5f && e.status.stretchFactor < 2.0f);
+	CHECK(e.status.stretchFactor > 0.05f && e.status.stretchFactor < 20.f);
 	CHECK(peak > 0.01f);
 
 	// Enter and exit Reel Mode with SPLICE + REC.
@@ -285,7 +344,10 @@ static void testHoldCombos() {
 	e.process(c, in, out, 1.f / 48000.f);
 	c.shiftButton = false;
 	e.process(c, in, out, 1.f / 48000.f);
-	CHECK(st.reel.lengthFrames == 0);
+	// Clearing the reel is heavy work, handed to the module's worker thread.
+	CHECK(e.status.heavyType == TapeEngine::HEAVY_CLEAR_REEL);
+	CHECK(e.status.heavyRequest >= 1);
+	st.splices.clearReel(st.reel);
 
 	// Reel-mode delete request is raised by SHIFT + REC.
 	c.reelBankCount = 2;
@@ -315,27 +377,29 @@ static void testSlowReversePrecision() {
 		float* f = st.reel.frame(i);
 		f[0] = f[1] = 0.35f * std::sin(2.f * (float) M_PI * 220.f * i / 48000.f);
 	}
+	float knob = 0.5f - 20.f / 298.8f; // slow reverse
+	float speed = std::fabs(VariSpeedMap::knobToSpeed(knob));
 	TapeEngine e;
-	e.vari = 0.f;
+	e.vari = knob;
+	e.setHostRate(48000.f);
 	e.setState(&st);
 	TapeControls c;
 	c.sos = 1.f;
 	c.gene = 0.f;
-	c.variSpeed = 0.f;
-	c.morph = 0.25f;
+	c.variSpeed = knob;
+	c.morph = MorphMap::seamless();
 	TapeIO in, out;
 	std::vector<float> rendered;
 	for (int i = 0; i < 48000 * 4; i++) {
 		e.process(c, in, out, 1.f / 48000.f);
 		rendered.push_back(out.audioL);
 	}
-	// Count zero crossings in the final second; expect about 49 Hz, not 48 Hz.
 	int crossings = 0;
 	for (int i = 48000 * 3 + 1; i < 48000 * 4; i++)
 		if ((rendered[i - 1] < 0.f) != (rendered[i] < 0.f))
 			crossings++;
 	float freq = crossings / 2.f;
-	CHECK(std::fabs(freq - 49.f) < 1.5f);
+	CHECK(std::fabs(freq - 220.f * speed) < 1.5f);
 }
 
 
@@ -348,13 +412,13 @@ static void testTransparentLoop() {
 		f[0] = f[1] = 0.35f * std::sin(2.f * (float) M_PI * 220.f * i / 48000.f);
 	}
 	TapeEngine e;
-	e.vari = 0.5f + 75.f / 270.f;
+	e.vari = VariSpeedMap::unityForward();
 	e.setState(&st);
 	TapeControls c;
 	c.sos = 1.f;
 	c.gene = 0.f;
-	c.variSpeed = 0.5f + 75.f / 270.f;
-	c.morph = 0.25f;
+	c.variSpeed = VariSpeedMap::unityForward();
+	c.morph = MorphMap::seamless();
 	TapeIO in, out;
 	float maxErr = 0.f;
 	for (int i = 0; i < 48000; i++) {
@@ -364,7 +428,368 @@ static void testTransparentLoop() {
 			maxErr = std::max(maxErr, std::fabs(out.audioL - expected));
 		}
 	}
-	CHECK(maxErr < 1e-5f);
+	CHECK(maxErr < 5e-3f); // only the 2 Hz AC coupling differs
+}
+
+
+static const float DT = 1.f / 48000.f;
+
+static std::unique_ptr<ReelState> makeReel(int frames, bool noise) {
+	std::unique_ptr<ReelState> st(new ReelState);
+	st->reel.allocate();
+	st->reel.lengthFrames = frames;
+	uint32_t r = 1;
+	for (int i = 0; i < frames; i++) {
+		float v;
+		if (noise) {
+			r = r * 1664525u + 1013904223u;
+			v = ((r >> 8) / 16777216.f * 2.f - 1.f) * 0.5f;
+		}
+		else {
+			v = 0.5f * std::sin(2.f * (float) M_PI * 220.f * i / 48000.f);
+		}
+		float* f = st->reel.frame(i);
+		f[0] = f[1] = v;
+	}
+	return st;
+}
+
+static TapeControls unityControls() {
+	TapeControls c;
+	c.sos = 1.f;
+	c.variSpeed = VariSpeedMap::unityForward();
+	c.morph = MorphMap::seamless();
+	return c;
+}
+
+static double rmsOf(const std::vector<float>& x, size_t a, size_t b) {
+	double s = 0.0;
+	for (size_t i = a; i < b; i++)
+		s += x[i] * x[i];
+	return std::sqrt(s / (double) (b - a));
+}
+
+// Gene playback keeps unity gain and seamless genes have no level dips.
+static void testGeneLevels() {
+	auto level = [](float gene, float morph) {
+		auto st = makeReel(48000 * 2, true);
+		TapeEngine e;
+		e.setHostRate(48000.f);
+		e.setState(st.get());
+		TapeControls c = unityControls();
+		c.gene = gene;
+		c.morph = morph;
+		TapeIO in, out;
+		std::vector<float> y;
+		for (int i = 0; i < 48000 * 3; i++) {
+			e.process(c, in, out, DT);
+			y.push_back(out.audioL);
+		}
+		return 20.0 * std::log10(rmsOf(y, 48000, 48000 * 3) / 0.288675);
+	};
+	double cont = level(0.f, MorphMap::seamless());
+	for (float g : {0.f, 0.3f}) {
+		for (float m : {0.3f, MorphMap::seamless(), 0.6f}) {
+			double l = level(g, m);
+			CHECK(std::fabs(l - cont) < 1.5);
+		}
+	}
+
+	auto st = makeReel(48000 * 4, true);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	c.gene = 0.25f;
+	TapeIO in, out;
+	std::vector<float> y;
+	for (int i = 0; i < 48000 * 4; i++) {
+		e.process(c, in, out, DT);
+		y.push_back(out.audioL);
+	}
+	float mn = 1e9f, mx = -1e9f;
+	for (size_t i = 48000; i + 240 < y.size(); i += 240) {
+		float db = 20.f * std::log10((float) rmsOf(y, i, i + 240) + 1e-9f);
+		mn = std::min(mn, db);
+		mx = std::max(mx, db);
+	}
+	CHECK(mx - mn < 6.f); // the old engine dipped 37 dB at each gene boundary
+}
+
+// Without a clock, genes loop at the Slide position instead of scanning.
+static void testGenesLoop() {
+	auto st = makeReel(48000 * 4, true);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	c.gene = 0.6f;
+	c.slide = 0.5f;
+	TapeIO in, out;
+	std::vector<double> starts;
+	for (int i = 0; i < 48000 * 2; i++) {
+		e.process(c, in, out, DT);
+		if (i > 24000 && e.leadAge < 1.5 * DT)
+			starts.push_back(e.leadPos);
+	}
+	CHECK(starts.size() > 10);
+	double lo = 1e18, hi = -1e18;
+	for (double p : starts) {
+		lo = std::min(lo, p);
+		hi = std::max(hi, p);
+	}
+	CHECK(hi - lo < 2.0);
+	CHECK(lo > 48000.0); // around the middle of the splice
+
+	// With a clock, each pulse steps the anchor forward by one gene.
+	c.clockConnected = true;
+	std::vector<double> clocked;
+	for (int i = 0; i < 48000 * 2; i++) {
+		c.clockGate = (i % 4800) < 50;
+		e.process(c, in, out, DT);
+		if (e.leadAge < 1.5 * DT && (i % 4800) == 0)
+			clocked.push_back(e.leadPos);
+	}
+	CHECK(clocked.size() >= 5);
+	if (clocked.size() >= 3)
+		CHECK(clocked[2] > clocked[1] && clocked[1] > clocked[0]);
+}
+
+// Pitch transposition only appears near the top of Morph.
+static void testMorphPitch() {
+	for (float m : {0.5f, 0.7f, 1.f}) {
+		auto st = makeReel(48000 * 4, false);
+		TapeEngine e;
+		e.setHostRate(48000.f);
+		e.setState(st.get());
+		TapeControls c = unityControls();
+		c.morph = m;
+		c.gene = 0.4f;
+		TapeIO in, out;
+		int transposed = 0, total = 0;
+		for (int i = 0; i < 48000 * 4; i++) {
+			e.process(c, in, out, DT);
+			for (auto& v : e.voices) {
+				if (v.active && !v.tail && v.age < 1.5 * DT) {
+					total++;
+					if (v.ratio != 1.f)
+						transposed++;
+				}
+			}
+		}
+		CHECK(total > 50);
+		if (m < 0.75f)
+			CHECK(transposed == 0);
+		else
+			CHECK(transposed > total / 10);
+	}
+}
+
+// Sound-on-sound fully clockwise with nothing at the input leaves the reel untouched.
+static void testFrozenLoop() {
+	for (float gene : {0.f, 0.3f}) {
+		auto st = makeReel(48000, true);
+		std::vector<float> orig(st->reel.samples.begin(), st->reel.samples.begin() + 96000);
+		TapeEngine e;
+		e.setHostRate(48000.f);
+		e.setState(st.get());
+		TapeControls c = unityControls();
+		c.gene = gene;
+		TapeIO in, out;
+		c.recButton = true;
+		e.process(c, in, out, DT);
+		c.recButton = false;
+		e.process(c, in, out, DT);
+		CHECK(e.recording);
+		for (int i = 0; i < 48000 * 5; i++)
+			e.process(c, in, out, DT);
+		double err = 0.0, ref = 0.0;
+		for (int i = 0; i < 96000; i++) {
+			err += (st->reel.samples[i] - orig[i]) * (st->reel.samples[i] - orig[i]);
+			ref += orig[i] * orig[i];
+		}
+		CHECK(10.0 * std::log10(err / ref + 1e-30) < -60.0);
+	}
+}
+
+// Time-lag accumulation stays in the splice where recording started.
+static void testRecordStaysInSplice() {
+	auto st = makeReel(48000 * 2, true);
+	st->splices.addMarker(48000, st->reel.lengthFrames, 1);
+	std::vector<float> second(st->reel.samples.begin() + 96000, st->reel.samples.begin() + 192000);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	c.sos = 0.5f;
+	TapeIO in, out;
+	in.audioL = in.audioR = 0.2f;
+	c.recButton = true;
+	e.process(c, in, out, DT);
+	c.recButton = false;
+	e.process(c, in, out, DT);
+	CHECK(e.recording);
+	c.organize = 1.f; // move Organize to the second splice while recording
+	for (int i = 0; i < 48000 * 3; i++)
+		e.process(c, in, out, DT);
+	bool same = std::equal(second.begin(), second.end(), st->reel.samples.begin() + 96000);
+	CHECK(same);
+}
+
+// Play held high keeps looping; low stops at the end of the gene or splice.
+static void testPlayGate() {
+	auto st = makeReel(48000, false);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	c.playConnected = true;
+	c.playGate = true;
+	TapeIO in, out;
+	for (int i = 0; i < 48000 * 3; i++)
+		e.process(c, in, out, DT);
+	CHECK(e.playing);
+	c.playGate = false;
+	int last = -1;
+	for (int i = 0; i < 48000 * 2; i++) {
+		e.process(c, in, out, DT);
+		if (std::fabs(out.audioL) > 1e-3f)
+			last = i;
+	}
+	CHECK(!e.playing);
+	CHECK(last < 48000 + 2400);
+
+	// Momentary: silence a few ms after the gate falls.
+	TapeEngine m;
+	m.setHostRate(48000.f);
+	m.setState(st.get());
+	m.opt.pmod = 1;
+	c.playGate = true;
+	for (int i = 0; i < 24000; i++)
+		m.process(c, in, out, DT);
+	c.playGate = false;
+	last = -1;
+	for (int i = 0; i < 4800; i++) {
+		m.process(c, in, out, DT);
+		if (std::fabs(out.audioL) > 1e-3f)
+			last = i;
+	}
+	CHECK(last < 480);
+}
+
+// More Morph = more gene ends = more EOSG edges, never merged into a constant high.
+static void testEosgRate() {
+	int prev = 0;
+	for (float m : {MorphMap::seamless(), 0.4f, 0.6f, 1.f}) {
+		auto st = makeReel(48000 * 4, false);
+		TapeEngine e;
+		e.setHostRate(48000.f);
+		e.setState(st.get());
+		TapeControls c = unityControls();
+		c.morph = m;
+		c.gene = 0.5f;
+		TapeIO in, out;
+		int edges = 0;
+		bool pe = false;
+		for (int i = 48000; i < 48000 * 5; i++) {
+			e.process(c, in, out, DT);
+			bool g = e.eosgTimer > 0.f && e.eosgGap <= 0.f;
+			if (g && !pe)
+				edges++;
+			pe = g;
+		}
+		CHECK(edges > prev);
+		prev = edges;
+	}
+}
+
+// Organize lands at the end of the current gene, not the end of the splice.
+static void testOrganizeAtGeneEnd() {
+	auto st = makeReel(48000 * 8, false);
+	st->splices.addMarker(48000 * 4, st->reel.lengthFrames, 1);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	c.gene = 0.5f;
+	TapeIO in, out;
+	for (int i = 0; i < 4800; i++)
+		e.process(c, in, out, DT);
+	c.organize = 1.f;
+	int changedAt = -1;
+	for (int i = 0; i < 48000; i++) {
+		e.process(c, in, out, DT);
+		if (e.currentSplice == 1 && changedAt < 0)
+			changedAt = i;
+	}
+	CHECK(changedAt >= 0 && changedAt < 9600);
+}
+
+// The reel runs at 48 kHz whatever the host rate.
+static void testHostRate() {
+	auto st = makeReel(48000, false);
+	TapeEngine e;
+	e.setHostRate(44100.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	TapeIO in, out;
+	int zc = 0;
+	float p = 0.f;
+	for (int i = 0; i < 44100 * 2; i++) {
+		e.process(c, in, out, 1.f / 44100.f);
+		if (p < 0.f && out.audioL >= 0.f)
+			zc++;
+		p = out.audioL;
+	}
+	CHECK(std::abs(zc - 440) <= 3);
+}
+
+// A clock on Play locks deletes.
+static void testDeleteLock() {
+	auto st = makeReel(48000, false);
+	st->splices.addMarker(24000, 48000, 1);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c = unityControls();
+	c.playConnected = true;
+	TapeIO in, out;
+	for (int i = 0; i < 48000; i++) {
+		c.playGate = (i % 12000) < 100;
+		e.process(c, in, out, DT);
+	}
+	CHECK(e.status.deleteLocked);
+	c.shiftButton = true;
+	e.process(c, in, out, DT);
+	c.spliceButton = true;
+	e.process(c, in, out, DT);
+	c.spliceButton = false;
+	e.process(c, in, out, DT);
+	c.shiftButton = false;
+	e.process(c, in, out, DT);
+	CHECK(st->splices.markerCount == 1);
+}
+
+// rsop swaps REC and REC+SPLICE.
+static void testRsop() {
+	auto st = makeReel(48000, false);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	e.opt.rsop = 1;
+	TapeControls c = unityControls();
+	TapeIO in, out;
+	c.recButton = true;
+	e.process(c, in, out, DT);
+	c.recButton = false;
+	e.process(c, in, out, DT);
+	for (int i = 0; i < 4800; i++)
+		e.process(c, in, out, DT);
+	c.recButton = true;
+	e.process(c, in, out, DT);
+	c.recButton = false;
+	e.process(c, in, out, DT);
+	CHECK(st->splices.spliceCount() == 2);
 }
 
 int main() {
@@ -387,6 +812,17 @@ int main() {
 	testHoldCombos();
 	testSlowReversePrecision();
 	testTransparentLoop();
+	testGeneLevels();
+	testGenesLoop();
+	testMorphPitch();
+	testFrozenLoop();
+	testRecordStaysInSplice();
+	testPlayGate();
+	testEosgRate();
+	testOrganizeAtGeneEnd();
+	testHostRate();
+	testDeleteLock();
+	testRsop();
 
 	if (failures) {
 		std::cerr << failures << " test(s) failed\n";

@@ -1,17 +1,46 @@
 {
   "plugin": "Tapefield",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "model": "Reelweave",
   "params": [
-    {"id": 0, "value": 1.0},
-    {"id": 1, "value": 0.0},
-    {"id": 2, "value": 0.2222222},
-    {"id": 3, "value": 0.25},
-    {"id": 4, "value": 0.0},
-    {"id": 5, "value": 0.0},
-    {"id": 6, "value": 0.0},
-    {"id": 7, "value": 0.0},
-    {"id": 8, "value": 0.0}
+    {
+      "id": 0,
+      "value": 1.0
+    },
+    {
+      "id": 1,
+      "value": 0.0
+    },
+    {
+      "id": 2,
+      "value": 0.248996
+    },
+    {
+      "id": 3,
+      "value": 0.148594
+    },
+    {
+      "id": 4,
+      "value": 0.0
+    },
+    {
+      "id": 5,
+      "value": 0.0
+    },
+    {
+      "id": 6,
+      "value": 0.0
+    },
+    {
+      "id": 7,
+      "value": 0.0
+    },
+    {
+      "id": 8,
+      "value": 0.0
+    }
   ],
-  "data": {}
+  "data": {
+    "schema": 2
+  }
 }

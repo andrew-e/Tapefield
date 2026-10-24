@@ -1,115 +1,140 @@
 # Reelweave
 
-Reelweave is a stereo tape and microsound processor for VCV Rack. It records into a fixed reel buffer, divides the reel into splices with cue markers, and plays genes inside the selected splice.
+Reelweave is a stereo tape and microsound instrument. It records into a 2.9-minute reel, divides the reel into up to 300 splices with markers, and plays short looping windows called genes from the selected splice. Genes can be stretched, overlapped, pitched, panned and clocked.
+
+## Panel
+
+- **Top:** the display, with the reel, splice markers, playhead and gene window.
+- **Left column:** Gene, Slide and Organize, with their CV inputs and amount knobs beside them.
+- **Centre:** Vari-Speed with its amount knob and CV input, and the REC, SPLICE and SHIFT buttons.
+- **Right column:** Morph and S.O.S. with their CV inputs, then Clock and Play.
+- **Bottom row:** audio in and out, the Rec/Splice/Shift gate inputs, CV Out and EOSG.
 
 ## Controls
 
-### SOS
+### S.O.S. (sound on sound)
 
-Crossfades between the live input and the recorded loop.
+A linear crossfade between the live input and the reel.
 
 - Fully counterclockwise: live input only.
-- Fully clockwise: loop only.
-- With a cable patched to SOS CV, the SOS knob acts as an attenuator for the CV.
+- Fully clockwise: reel only. While recording at this setting the splice is fed back at unity and stays exactly as it is.
+- With a cable in S.O.S. CV (0–8 V), the knob scales the CV.
 
-### Gene-Size
+### Gene
 
-Sets the playback window inside the current splice.
+Sets the length of the playback window, measured in time rather than samples.
 
 - Fully counterclockwise: the whole splice.
-- Clockwise: shorter windows, down to very short grains.
-- The Gene CV input is bipolar and its amount knob is an attenuverter.
-
-### Vari-Speed
-
-Sets playback speed and direction.
-
-- Center: stopped.
-- Clockwise: forward, reaching about one octave up.
-- Counterclockwise: reverse, reaching about 26 semitones down. Unity reverse is near 9:30; turning further counterclockwise slows the reverse playback further.
-- Unity forward is near the 2:30 position; unity reverse is near 9:30.
-- The CV input accepts bipolar modulation and has an attenuverter.
-- The right-click menu exposes a loop/splice crossfade control (2, 4, 8, or 12 ms) for A/B testing.
-
-### Morph
-
-Controls gene spacing, overlap, and the number of active gene voices.
-
-- Low settings: a gap between genes.
-- Around 8:30: seamless single-voice looping.
-- Higher settings: two, three, then four overlapping genes, with panning and upward pitch ratios.
-- Above the time-stretch threshold, the clock input launches clocked grains.
+- Clockwise: shorter genes, down to about half a millisecond.
+- Without a clock, one gene loops at the Slide position. With a clock, each pulse steps to the next gene.
+- Gene CV is 0–8 V with a bipolar amount knob.
 
 ### Slide
 
-Offsets the gene window and playback start point inside the splice. Moving Slide scrubs the source material.
+Sets where in the splice the gene starts, and where playback restarts after a Play edge. Moving Slide scrubs through the splice. Slide CV is 0–8 V with a bipolar amount knob.
+
+### Vari-Speed
+
+Playback speed and direction. It changes pitch only; recording always runs at normal speed.
+
+- Centre: stopped.
+- About 2:30: unity forward (the default). About 9:30: unity reverse.
+- Between the centre and unity: slower, down to about 26 semitones below unity next to the stop.
+- Beyond unity: faster, up to an octave above at either end, so full counterclockwise is fast reverse.
+- Vari-Speed CV is ±4 V for the full sweep, with a bipolar amount knob. The **Options** menu offers a 1 V/oct CV response and a forward-only taper.
+
+### Morph
+
+Spacing and overlap of genes.
+
+| Position | Result |
+|---|---|
+| Fully counterclockwise | A short gap before each gene |
+| About 8:30 (default) | Seamless looping |
+| About 11:00 | Two overlapping copies of the gene; clocked time-stretch is available from here up |
+| About 1:00 | Three copies, with random panning |
+| About 2:30 and above | Four copies; extra copies are randomly pitched by the chord ratios |
+
+Morph CV is 0–5 V. The chord ratios default to 2, 3 and 4 (octave, octave and a fifth, two octaves) and can be changed in the **Options** menu; negative ratios play that copy in reverse.
 
 ### Organize
 
-Selects the next splice. The change is applied at the end of the current gene or splice. Organize has priority over Shift.
+Chooses the next splice. The splices are spread evenly across the knob and the 0–5 V CV. By default the change happens at the end of the current gene; the **Options** menu can make it immediate. Organize always takes priority over SHIFT.
 
-### Buttons
+## Buttons
 
-- **REC**: record into the current splice, or stop recording.
-- **SPLICE**: add a splice marker at the playhead.
-- **SHIFT**: increment the queued splice.
+Single presses act on release, except stopping a recording, which acts on press.
 
-Combinations:
+- **REC** — start or stop recording into the current splice.
+- **SPLICE** — add a marker where the playhead is.
+- **SHIFT** — step to the next splice.
 
-- **REC + SPLICE**: record into a new splice at the end of the reel.
-- **SHIFT + SPLICE**: short press deletes the next splice marker. Hold both for 3 seconds to remove all markers while keeping the audio.
-- **SHIFT + REC**: short press deletes the current splice's audio. Hold both for 3 seconds to clear the entire reel.
-- **REC + SHIFT**: step through the four input gain stages (low, modular, medium, high).
-- **SPLICE + REC**: enter or leave Reel Mode.
-- **SHIFT + REC in Reel Mode**: delete the selected reel from the bank.
+Combinations (hold the first, press the second):
+
+| Gesture | Action |
+|---|---|
+| REC + SPLICE | Record into a new splice at the end of the reel |
+| SHIFT + SPLICE | Delete the next marker. Hold both for 3 s to remove every marker and keep the audio |
+| SHIFT + REC | Delete the current splice's audio. Hold both for 3 s to clear the whole reel |
+| REC + SHIFT | Step the input gain: low, modular, medium, high |
+| SPLICE + REC | Enter or leave Reel Mode |
+
+Deletes are locked while recording, while a reel is loading or saving, and while a clock is patched into Play.
 
 ## Inputs and outputs
 
-- Audio In L/R: stereo input. The right input normals to the left.
-- SOS CV, Gene CV, Vari-Speed CV, Morph CV, Slide CV, Organize CV.
-- Clock: record quantization and clocked gene playback.
-- Play: gate high loops; gate low stops at the end of the gene/splice.
-- Rec, Splice, Shift: gate equivalents of the panel buttons.
-- Audio Out L/R: stereo output.
-- CV Out: envelope follower, 0–8 V.
-- EOSG Out: 10 V gate at the end of a gene or splice.
+| Jack | Notes |
+|---|---|
+| In L / In R | Stereo input; the right input copies the left when unpatched. |
+| Clock | Arms recording to start and stop on the next pulse, steps genes, and drives time-stretch. |
+| Play | Normalled high. High loops; low stops at the end of the gene or splice; a rising edge restarts at the Slide point. |
+| Rec, Splice, Shift | Gate versions of the buttons (1.0/2.5 V thresholds). Splice with SHIFT held deletes the next marker. |
+| Out L / Out R | Stereo output. |
+| CV Out | 0–8 V. The average energy of the output (about 7.5 V for a full-level sine), or a ramp across each gene. |
+| EOSG | 10 V gate at the end of every gene or splice. |
 
 ## Recording
 
-- Starting from an empty reel, a normal REC press records live input.
-- Recording into a new splice appends a new region and marker.
-- Recording into an existing splice performs time-lag accumulation: the record head wraps inside the splice and does not extend the reel.
-- The SOS control sets the record source mix. The right-click menu can force input-only recording.
+- Recording into an empty reel records the live input.
+- Recording into an existing splice is time-lag accumulation: the record head loops inside the splice and S.O.S. sets how much of the old material survives. The reel does not grow.
+- REC + SPLICE appends a new splice. When the reel is full, recording stops and the display flashes.
+- The record source can be forced to input only in the **Options** menu.
 
-## Reel Mode and the 32-slot bank
+## Clock and time-stretch
 
-Hold **SPLICE**, then press **REC**, to enter Reel Mode. The display switches to a bank browser. **ORGANIZE** and its CV select slots 1-32; the final slot is **NEW REEL**.
+- With Gene below the full splice, each clock pulse launches the next gene immediately.
+- With Morph below about 11:00, the clock steps through genes in order.
+- Above about 11:00, the clock drives time-stretch. Each pulse advances the source by one gene, and the clock period sets the time between genes, so faster clocks compress time and slower clocks stretch it. Vari-Speed becomes a pure pitch control. The clock must be between about 18 Hz and one pulse every 3.5 seconds.
+- The display shows `STRETCH` and the stretch factor while time-stretch is active.
 
-- Release the combination on a slot to load it.
-- Releasing on **NEW REEL** creates a new empty reel slot.
-- Hold **SHIFT**, then press **REC**, to delete the selected reel from the bank.
-- The right-click **Reel bank** menu can jump to a slot, create a new slot, or delete the current slot.
+## Reels, banks and folders
 
-Loading a WAV from the context menu adds it to the bank. Bank slots are file references; use **Save reel as WAV** to give a recorded reel a permanent bank entry. The active reel is embedded in the patch according to the **Embed reel in patch** setting.
+Reelweave reads and writes 48 kHz, 32-bit float stereo WAV files. Splice markers are stored as standard WAV cue points, so they can be edited in most audio editors. Other sample rates and bit depths are converted on load.
 
-## Reel files
+**Reel bank.** Loading a WAV from the context menu adds it to a bank of up to 32 reels. Hold SPLICE and press REC to enter Reel Mode: Organize browses the bank, and the last slot is **NEW REEL**. Release on a slot to keep it; releasing on NEW REEL creates an empty reel. In Reel Mode, SHIFT + REC deletes the selected reel from the bank. The **Reel bank** menu does the same things by name.
 
-Reelweave imports and exports 48 kHz, 32-bit float, stereo WAV files. Splice markers are written as standard WAV cue points and can be edited in Reaper or other software.
+**Patch storage.** By default the active reel is embedded in the patch and its markers and selected splice are restored on load. For large reels, turn off **Embed reel in patch** to store only a file reference. Unsaved bank reels are kept in the patch folder rather than lost.
 
-By default the current reel is embedded in the VCV patch. For large reels, disable **Embed reel in patch** in the context menu to store only a file reference.
+**Reel folder.** **Reel folder → Use reel folder…** turns a folder into the bank. The folder holds up to 32 reels named `mg1.wav` … `mg9.wav`, `mga.wav` … `mgw.wav`, plus an optional `options.txt`. In folder mode reels are saved back to their files automatically, a deleted reel is kept as a `.deleted` backup, and **Write options.txt** saves the current options to the folder.
 
-## Clock behavior
+## Context menu
 
-- With Gene-Size smaller than the whole splice, clock pulses launch a new gene.
-- Below the Morph time-stretch threshold, clock pulses step through genes in chronological order.
-- Above the threshold, clock pulses drive clock-synchronous time-stretch/compression:
-  - the clock period sets the output time between grains;
-  - each clock advances the source by one Gene window;
-  - Vari-Speed changes pitch independently of the stretch amount;
-  - faster clocks compress time, slower clocks stretch it;
-  - the clock period is clamped to the hardware range of roughly 18 Hz to one pulse every 3.5 seconds.
-- The display shows `STRETCH` and the current stretch factor while this mode is active.
+- **Reel** — load, save as WAV, clear, embed in patch, reel folder, reel bank.
+- **Input gain** — Low (−3 dB), Modular (0 dB, default), Medium (+6 dB), High (+12 dB).
+- **Seam crossfade** — 1, 2, 4 (default), 8 or 16 ms at loop and splice boundaries.
+- **Options** (each also readable from `options.txt` by its code):
 
-## Design notes
+| Option | Code | Choices |
+|---|---|---|
+| Vari-Speed response | `vsop` | classic bidirectional; bidirectional with 1 V/oct CV; forward only with 1 V/oct CV |
+| Record source | `inop` | sound-on-sound mix; input only |
+| Right input | `pmin` | audio; play-position modulation (with the left input unpatched) |
+| Organize timing | `omod` | end of gene; immediate |
+| Gene window | `gnsm` | classic; smooth |
+| Record buttons | `rsop` | REC = current splice; REC = new splice |
+| Play input | `pmod` | gate; momentary; trigger loop |
+| Clock function | `ckop` | Morph decides; gene shift only; time-stretch only |
+| CV out | `cvop` | envelope; gene ramp |
+| Chord ratios | `mcr1`–`mcr3` | ratio for the second to fourth gene copies |
 
-The module is an original interpretation of publicly documented tape and microsound techniques. It does not use manufacturer firmware or panel artwork. Control tapers are approximations because the hardware's exact curves are not public.
+**After a split, keep playing the left part** chooses which half of a splice keeps playing after a new marker splits it.

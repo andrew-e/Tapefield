@@ -1,23 +1,23 @@
 # Mimeoweave
 
-
-It combines a long nested delay memory, eight time zones, a morphing feedback filter, stereo diffusion, reverse playback, non-destructive hold, skew, and tempo-synced rate changes.
+Mimeoweave is a stereo repeater built on one long delay memory. Eight nested Zones set the range of repeat times, and the Rate control moves within the selected Zone. The feedback path carries a morphing Color filter and a stereo Smear diffuser. Hold, Flip, Skew and Ping Pong reshape the stereo repeats, and a Tempo input locks Rate to musical divisions of a clock.
 
 ## Controls
 
-- **Mix** — dry/wet. When Mix CV is patched, the panel control acts as a CV attenuator.
-- **Repeats** — feedback from a single repeat to self-oscillation.
-- **Halo** — diffusion and stereo smear in the feedback path.
-- **Zone** — selects one of eight nested delay ranges.
-- **Color** — morphing feedback-filter network. Neutral is around 3:00.
-- **Rate** — repeat time inside the selected Zone. Free Rate produces Doppler; tempo-synced Rate changes are crossfaded without pitch sliding.
-- **Hold** — freezes the buffer non-destructively. Repeats scans the start point of the held region.
-- **Flip** — reverses playback. In Zones 0–1 it uses 70-sample block reversal for “total protonic reversal.”
-- **Skew** — short press toggles L/R rate offset. Hold for Ping Pong (unskewed) or Swap (skewed). The context menu also exposes Ping Pong and Swap.
+- **Mix** — equal-power dry/wet balance. When Mix CV is patched, the Mix knob becomes the attenuator for that CV.
+- **Repeats** — feedback. Low settings give a single repeat. Unity feedback is around 2:00; beyond that the repeats grow into self-oscillation, held in check by a linked limiter and soft saturation.
+- **Smear** — stereo allpass diffusion after the Color filter. Low settings soften the repeats; high settings blur them into a reverb-like wash. Smear reaches the output at any Repeats setting and is fed back into the loop as it approaches maximum.
+- **Zone** — one of eight repeat-time ranges, each an equal eighth of the knob travel. Zone changes crossfade between two read heads, so they never glide in pitch.
+- **Color** — morphing filter and saturation in the feedback path. Fully counterclockwise is dark, saturated and slightly wobbly. The middle has a resonant low-pass and a warm bump. Around 3:00 the loop is clean and neutral. Fully clockwise is bright and gritty.
+- **Rate** — repeat time within the Zone. Clockwise is shorter. Turning Rate by hand moves the read head with a little inertia, so it produces Doppler pitch bends like a tape delay.
+- **Hold** — freezes the memory. No new audio is written and the repeats stop decaying. While holding, Rate sets the loop length and Repeats moves the loop's start further back in time. Zone, Color and Smear stay playable.
+- **Flip** — reverses playback. In Zones 2–7, two crossfaded reverse heads play backwards at the current repeat time. In Zones 0 and 1, playback flips in very short blocks for a fast-reversal grain effect.
+- **Skew** — short press toggles Skew. While Skew is on, turning Rate moves the left and right repeat times apart from the point where Skew was engaged. Turning Skew off keeps the offset until Rate is reset by engaging Skew again. Hold Skew for half a second to toggle Ping Pong; the Skew light flashes while Ping Pong is on.
+- **Zone, Color and Rate CV amount** — attenuverters for the three CV inputs beneath them.
 
 ## Zones
 
-| Zone | Delay range |
+| Zone | Repeat time |
 |---|---|
 | 0 | 1.3–20.4 ms |
 | 1 | 20.4–81.6 ms |
@@ -26,35 +26,47 @@ It combines a long nested delay memory, eight time zones, a morphing feedback fi
 | 4 | 326.5 ms–1.306 s |
 | 5 | 653.1 ms–2.612 s |
 | 6 | 1.306–5.225 s |
-| 7 | 2.612–41.796 s |
+| 7 | 2.612–41.8 s |
 
-Zones are nested into one long memory. Material played in a short Zone can reappear later in a longer Zone.
+Every Zone reads the same memory, so material heard in a short Zone can come back later in a longer one. Zone 0 is comb-filter and Karplus–Strong territory; Zones 3–5 are the usual echo range; Zone 7 recalls sound from tens of seconds ago.
 
 ## Inputs and outputs
 
-Inputs: L/Mono, R, Mix CV, Repeats CV, Halo CV, Zone CV, Color CV, Rate CV, microRate, Hold gate, Flip gate, Tempo clock.
-
-Outputs: L, R, Rate pulse (OR of both channel rates).
+| Jack | Range | Notes |
+|---|---|---|
+| In L / In R | audio | Either input alone is copied to both sides. |
+| Mix CV | 0–8 V | Scaled by the Mix knob. |
+| Repeats CV, Smear CV | 0–5 V | Added to the knob. |
+| Zone CV, Color CV, Rate CV | 0–5 V | Scaled by their attenuverters and added to the knob. |
+| Doppler | ±3 V | Direct pitch-bend of the read heads; not attenuated. |
+| Hold, Flip | gate | A rising edge toggles the function. |
+| Tempo | clock | Rising edges above 2.5 V. |
+| Out L / Out R | audio | Soft-clipped above about ±8 V. |
+| Rate Out | 0/8 V | A 12 ms trigger at the repeat rate. With Skew on, it carries both channels' rates. |
 
 ## Tempo
 
-Tempo quantizes Rate to musical divisions/multiples. The available values are:
+A clock at Tempo with a period between 20 ms and 4.1 s locks Rate to divisions of the clock:
 
 `x2, x1¾, x1⅔, x1½, x1⅓, x1¼, 1/1, /1¼, /1⅓, /1½, /1⅔, /1¾, /2`
 
-Zones transpose these by powers of two. Tempo changes use a crossfade, not a delay-time sweep.
+1/1 sits at about 12:30 on the Rate knob. The Zone picks the octave, so a slow Zone plays long multiples of the clock and a short Zone plays fast subdivisions. Tempo changes crossfade rather than glide. If the clock stops, the last tempo stays locked until Rate is moved by a step. With Skew on, the left and right channels move to different divisions.
 
-## microRate
+## Doppler
 
-microRate is a dedicated Doppler input. It is linear in Zones 1–7 and 1 V/oct in Zone 0. It is not affected by Tempo. With Skew on, the right channel is inverted outside Zone 0.
+The Doppler input bends the read heads directly. In Zones 1–7 it changes the repeat time linearly, by up to about ±10 %. In Zone 0 it tracks 1 V/oct, so a sequencer can play the comb-filter pitch; a context-menu option extends this to Zone 1. With Skew on, the right channel bends the opposite way outside the 1 V/oct Zones. Doppler is not affected by Tempo.
 
-## Input gain
+## Context menu
 
-Right-click and choose **Input gain** for −3 dB, Unity, +3 dB, or +6 dB. Unity is the default.
+- **Input gain** — −3 dB, Unity (default), +3 dB or +6 dB.
+- **Ping Pong** — the same as holding Skew. A mono sum of the input enters the left channel and the feedback crosses sides.
+- **Swap feedback L/R** — crosses the feedback without the mono input sum.
+- **Doppler CV 1 V/oct in Zone 1 too**.
+- **Noise floor** — Quiet (−96 dB, default), Vintage (−84 dB) or Off. A small noise floor gives long Holds and high Repeats something to grow from.
+- **Zone/tempo crossfade** — 5 ms, 20 ms (default) or 50 ms.
 
 ## Notes
 
-- Repeats, Color, and Halo interact; Color filters the Halo and the feedback path, and Halo is injected back into the delay.
-- Hold is non-destructive: no audio enters or leaves the buffer while held, but Zone, Rate, Color, and Halo remain playable.
-- Rate output can stay high in the shortest Zones, like the hardware.
-- The model is behavioral. Exact filter coefficients, diffusion delays, and feedback compression are original approximations.
+- Repeats, Color and Smear interact: Color shapes the sound on every pass, so a dark Color with high Repeats keeps getting darker.
+- In the shortest Zones the Rate output is effectively an audio-rate pulse.
+- The display shows the current Zone, the left channel's repeat time and the Hold state. Its frame flashes while Ping Pong is on.

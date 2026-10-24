@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="380" viewBox="0 0 240 380">
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="380" viewBox="0 0 270 380">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#14282b"/>
@@ -14,13 +14,14 @@
       <path d="M10 0H0V10" fill="none" stroke="#2a4c4e" stroke-width="0.35" opacity="0.25"/>
     </pattern>
   </defs>
-  <rect width="240" height="380" fill="url(#bg)"/>
-  <rect width="240" height="380" fill="url(#glow)"/>
-  <rect x="0" y="0" width="240" height="380" fill="url(#grid)"/>
-  <rect x="2" y="2" width="236" height="376" rx="4" fill="none" stroke="#b87945" stroke-width="1.3" opacity="0.9"/>
-  <rect x="7" y="7" width="226" height="366" rx="2.5" fill="none" stroke="#2c565b" stroke-width="0.8"/>
+  <rect width="270" height="380" fill="url(#bg)"/>
+  <rect width="270" height="380" fill="url(#glow)"/>
+  <rect x="0" y="0" width="270" height="380" fill="url(#grid)"/>
+  <rect x="2" y="2" width="266" height="376" rx="4" fill="none" stroke="#b87945" stroke-width="1.3" opacity="0.9"/>
+  <rect x="7" y="7" width="256" height="366" rx="2.5" fill="none" stroke="#2c565b" stroke-width="0.8"/>
+  <g transform="translate(15,0)">
 
-  <!-- Plexus lattice: a deliberately sparse, abstract 8x8 network. -->
+  <!-- Network lattice: a deliberately sparse, abstract 8x8 network. -->
   <g opacity="0.55">
     <path d="M18 74 L54 96 L90 74 L126 96 L162 74 L198 96 L222 82" fill="none" stroke="#2f6264" stroke-width="0.7"/>
     <path d="M18 96 L54 74 L90 96 L126 74 L162 96 L198 74 L222 88" fill="none" stroke="#2f6264" stroke-width="0.7"/>
@@ -50,5 +51,6 @@
   <g opacity="0.32">
     <path d="M20 330 C55 312, 80 348, 116 330 S176 312, 220 330" fill="none" stroke="#4b7a7b" stroke-width="0.9"/>
     <path d="M20 336 C55 318, 80 354, 116 336 S176 318, 220 336" fill="none" stroke="#b87945" stroke-width="0.6"/>
+  </g>
   </g>
 </svg>

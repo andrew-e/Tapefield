@@ -39,7 +39,7 @@ struct PanelLabels : Widget {
 		nvgFillColor(args.vg, nvgRGB(0xe8, 0xc9, 0x7a));
 		nvgFontSize(args.vg, mm2px(2.1f));
 		nvgText(args.vg, mm2px(10.f), mm2px(39.0f), "REPEATS", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(39.0f), "HALO", NULL);
+		nvgText(args.vg, mm2px(40.f), mm2px(39.0f), "SMEAR", NULL);
 		nvgText(args.vg, mm2px(70.f), mm2px(39.0f), "ZONE", NULL);
 		nvgText(args.vg, mm2px(25.f), mm2px(57.0f), "RATE", NULL);
 		nvgText(args.vg, mm2px(55.f), mm2px(57.0f), "COLOR", NULL);
@@ -56,11 +56,11 @@ struct PanelLabels : Widget {
 
 		nvgFillColor(args.vg, nvgRGB(0xc8, 0xd6, 0xd6));
 		nvgFontSize(args.vg, mm2px(1.5f));
-		const char* row1[] = {"MIX", "REP", "HALO", "ZONE", "COLOR", "RATE"};
+		const char* row1[] = {"MIX", "REP", "SMEAR", "ZONE", "COLOR", "RATE"};
 		float row1X[] = {8, 21, 34, 47, 60, 73};
 		for (int i = 0; i < 6; ++i)
 			nvgText(args.vg, mm2px(row1X[i]), mm2px(105.0f), row1[i], NULL);
-		const char* row2[] = {"uRATE", "HOLD", "FLIP", "TEMPO", "RATE OUT"};
+		const char* row2[] = {"DOPPLER", "HOLD", "FLIP", "TEMPO", "RATE OUT"};
 		float row2X[] = {8, 21, 34, 47, 60};
 		for (int i = 0; i < 5; ++i)
 			nvgText(args.vg, mm2px(row2X[i]), mm2px(118.0f), row2[i], NULL);
@@ -73,8 +73,7 @@ struct ZoneWindow : Widget {
 	void draw(const DrawArgs& args) override {
 		MimeoSnapshot s;
 		if (module) {
-			int idx = module->snapshotIndex.load(std::memory_order_acquire);
-			s = module->snapshots[idx];
+			readSnapshot(module, s);
 		}
 		static const NVGcolor zoneColors[8] = {
 			nvgRGB(0x77, 0x55, 0xaa), nvgRGB(0x44, 0x88, 0xdd),
@@ -90,7 +89,8 @@ struct ZoneWindow : Widget {
 		nvgRoundedRect(vg, 1.f, 1.f, w - 2.f, h - 2.f, mm2px(1.1f));
 		nvgFillColor(vg, nvgRGB(0x06, 0x10, 0x13));
 		nvgFill(vg);
-		nvgStrokeColor(vg, zoneColors[z]);
+		bool flashOff = s.pingPong && std::fmod(rack::system::getTime(), 0.5) > 0.25;
+		nvgStrokeColor(vg, flashOff ? nvgRGB(0x18, 0x2d, 0x30) : zoneColors[z]);
 		nvgStrokeWidth(vg, 1.2f);
 		nvgStroke(vg);
 		float barW = (w - 2.f) / 8.f;
@@ -178,9 +178,18 @@ MimeoweaveWidget::MimeoweaveWidget(Mimeoweave* module) {
 	addInput(createInputCentered<PJ301MPort>(P(34, 113), module, Mimeoweave::FLIP_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(47, 113), module, Mimeoweave::TEMPO_INPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(60, 113), module, Mimeoweave::RATE_OUTPUT));
+
+	// 18 HP: the control layout is centred in a wider panel than the original 16 HP draft.
+	const float offset = mm2px(5.08f);
+	for (Widget* w : children) {
+		if (w == getPanel() || dynamic_cast<ScrewSilver*>(w))
+			continue;
+		w->box.pos.x += offset;
+	}
 }
 
 void MimeoweaveWidget::appendContextMenu(Menu* menu) {
+	Mimeoweave* module = dynamic_cast<Mimeoweave*>(this->module);
 	if (!module)
 		return;
 	menu->addChild(new MenuSeparator);
@@ -189,21 +198,20 @@ void MimeoweaveWidget::appendContextMenu(Menu* menu) {
 		{"-3 dB", "Unity", "+3 dB", "+6 dB"},
 		&module->inputGainStep));
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Skew / stereo"));
-	menu->addChild(createMenuItem("Ping Pong", "", [=]() {
-		module->pingPong = !module->pingPong;
-		if (module->pingPong)
-			module->swap = false;
-	}));
-	menu->addChild(createMenuItem("Swap", "", [=]() {
-		module->swap = !module->swap;
-		if (module->swap)
-			module->pingPong = false;
-	}));
+	menu->addChild(createMenuLabel("Stereo"));
+	menu->addChild(createBoolPtrMenuItem("Ping Pong (or hold Skew)", "", &module->pingPong));
+	menu->addChild(createBoolPtrMenuItem("Swap feedback L/R (extra)", "", &module->swap));
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Mimeoweave"));
-	menu->addChild(createMenuLabel("Original behavioral multi-zone repeater."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
+	menu->addChild(createMenuLabel("Behaviour"));
+	menu->addChild(createBoolMenuItem("Doppler CV 1 V/oct in Zone 1 too", "",
+		[=]() { return module->engine.zone1Exponential; },
+		[=](bool v) { module->engine.zone1Exponential = v; }));
+	menu->addChild(createIndexSubmenuItem("Noise floor", {"Quiet (-96 dB)", "Vintage (-84 dB)", "Off"},
+		[=]() { return module->engine.noiseFloor; },
+		[=](size_t i) { module->engine.noiseFloor = (int) i; }));
+	menu->addChild(createIndexSubmenuItem("Zone/tempo crossfade", {"5 ms", "20 ms", "50 ms"},
+		[=]() { float ms = module->engine.crossfadeSeconds * 1000.f; return ms < 10.f ? 0 : (ms < 35.f ? 1 : 2); },
+		[=](size_t i) { const float v[] = {0.005f, 0.02f, 0.05f}; module->engine.crossfadeSeconds = v[i]; }));
 }
 
 } // namespace tapefield

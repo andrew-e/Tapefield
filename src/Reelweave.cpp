@@ -1,195 +1,267 @@
 #include "Reelweave.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
+#include "dsp/MorphMap.hpp"
+#include "dsp/VariSpeedMap.hpp"
 #include "io/WavReel.hpp"
 #include "ui/ReelweaveWidget.hpp"
 
 namespace tapefield {
 
 static const float GAIN_STEPS_DB[] = {-3.f, 0.f, 6.f, 12.f};
+static const char* FOLDER_NAMES = "123456789abcdefghijklmnopqrstuvw";
+
+namespace {
+struct VariQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		int mode = 0;
+		if (Reelweave* m = dynamic_cast<Reelweave*>(module))
+			mode = m->options.vsop;
+		float sp = VariSpeedMap::knobToSpeed(getValue(), mode);
+		if (std::fabs(sp) < 1e-4f)
+			return "Stop";
+		float st = 12.f * std::log2(std::fabs(sp));
+		return string::f("%.3fx %s (%+.1f st)", std::fabs(sp), sp < 0.f ? "reverse" : "forward", st);
+	}
+};
+
+struct MorphQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		float x = getValue();
+		float n = MorphMap::density(x);
+		std::string s;
+		if (n < 0.99f)
+			s = string::f("gap (%.0f%%)", (1.f / n - 1.f) * 100.f);
+		else if (n < 1.01f)
+			s = "seamless";
+		else
+			s = string::f("%.1f genes", n);
+		MorphState ms = MorphMap::evaluate(x);
+		if (ms.timeStretch)
+			s += ", stretch with clock";
+		if (ms.panWidth > 0.01f)
+			s += ", panning";
+		if (ms.pitchProb > 0.01f)
+			s += ", pitch";
+		return s;
+	}
+};
+
+struct OrganizeQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		Reelweave* m = dynamic_cast<Reelweave*>(module);
+		if (!m)
+			return ParamQuantity::getDisplayValueString();
+		int count = std::max(1, m->engine.status.spliceCount);
+		int idx = std::min(count - 1, (int) std::floor(getValue() * count));
+		return string::f("Splice %d of %d", idx + 1, count);
+	}
+};
+
+double nowSeconds() {
+	using namespace std::chrono;
+	return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+} // namespace
+
+// ---------------------------------------------------------------- lifecycle
 
 Reelweave::Reelweave() {
 	config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 
-	configParam(SOS_PARAM, 0.f, 1.f, 1.f, "Sound on sound");
+	configParam(SOS_PARAM, 0.f, 1.f, 1.f, "Sound on sound (live -> reel)", "%", 0.f, 100.f);
 	configParam(GENE_PARAM, 0.f, 1.f, 0.f, "Gene size");
-	configParam(VARI_PARAM, 0.f, 1.f, 0.5f + 75.f / 270.f, "Vari-speed");
-	configParam(MORPH_PARAM, 0.f, 1.f, 0.25f, "Morph");
-	configParam(SLIDE_PARAM, 0.f, 1.f, 0.f, "Slide");
-	configParam(ORGANIZE_PARAM, 0.f, 1.f, 0.f, "Organize");
-	configParam(GENE_ATT_PARAM, -1.f, 1.f, 0.f, "Gene CV amount");
-	configParam(VARI_ATT_PARAM, -1.f, 1.f, 0.f, "Vari-speed CV amount");
-	configParam(SLIDE_ATT_PARAM, -1.f, 1.f, 0.f, "Slide CV amount");
+	configParam<VariQuantity>(VARI_PARAM, 0.f, 1.f, VariSpeedMap::unityForward(), "Vari-speed");
+	configParam<MorphQuantity>(MORPH_PARAM, 0.f, 1.f, MorphMap::seamless(), "Morph");
+	configParam(SLIDE_PARAM, 0.f, 1.f, 0.f, "Slide", "%", 0.f, 100.f);
+	configParam<OrganizeQuantity>(ORGANIZE_PARAM, 0.f, 1.f, 0.f, "Organize");
+	configParam(GENE_ATT_PARAM, -1.f, 1.f, 0.f, "Gene CV amount", "%", 0.f, 100.f);
+	configParam(VARI_ATT_PARAM, -1.f, 1.f, 0.f, "Vari-speed CV amount", "%", 0.f, 100.f);
+	configParam(SLIDE_ATT_PARAM, -1.f, 1.f, 0.f, "Slide CV amount", "%", 0.f, 100.f);
 	configButton(REC_BUTTON_PARAM, "Record");
 	configButton(SPLICE_BUTTON_PARAM, "Splice");
 	configButton(SHIFT_BUTTON_PARAM, "Shift");
 
 	configInput(AUDIO_L_INPUT, "Audio left / mono");
 	configInput(AUDIO_R_INPUT, "Audio right");
-	configInput(SOS_CV_INPUT, "Sound on sound CV");
-	configInput(GENE_CV_INPUT, "Gene size CV");
-	configInput(VARI_CV_INPUT, "Vari-speed CV");
-	configInput(MORPH_CV_INPUT, "Morph CV");
-	configInput(SLIDE_CV_INPUT, "Slide CV");
-	configInput(ORGANIZE_CV_INPUT, "Organize CV");
+	configInput(SOS_CV_INPUT, "Sound on sound CV (0-8 V)");
+	configInput(GENE_CV_INPUT, "Gene size CV (0-8 V)");
+	configInput(VARI_CV_INPUT, "Vari-speed CV (+-4 V)");
+	configInput(MORPH_CV_INPUT, "Morph CV (0-5 V)");
+	configInput(SLIDE_CV_INPUT, "Slide CV (0-8 V)");
+	configInput(ORGANIZE_CV_INPUT, "Organize CV (0-5 V)");
 	configInput(CLOCK_INPUT, "Clock");
-	configInput(PLAY_INPUT, "Play gate");
+	configInput(PLAY_INPUT, "Play gate (normalled high)");
 	configInput(REC_INPUT, "Record gate");
 	configInput(SPLICE_INPUT, "Splice gate");
 	configInput(SHIFT_INPUT, "Shift gate");
 
 	configOutput(AUDIO_L_OUTPUT, "Audio left");
 	configOutput(AUDIO_R_OUTPUT, "Audio right");
-	configOutput(CV_OUTPUT, "Envelope follower CV");
+	configOutput(CV_OUTPUT, "Envelope / gene ramp CV (0-8 V)");
 	configOutput(EOSG_OUTPUT, "End of splice / gene gate");
 
 	configLight(REC_LIGHT, "Recording");
 	configLight(SPLICE_LIGHT, "End of splice / gene");
-	configLight(SHIFT_LIGHT, "Clock / shift activity");
+	configLight(SHIFT_LIGHT, "Busy (saving/loading)");
 
 	configBypass(AUDIO_L_INPUT, AUDIO_L_OUTPUT);
 	configBypass(AUDIO_R_INPUT, AUDIO_R_OUTPUT);
 
-	getParamQuantity(VARI_PARAM)->description = "Center stops playback. Forward and reverse are asymmetric.";
-	getParamQuantity(MORPH_PARAM)->description = "Gene spacing, overlap, and multi-voice texture.";
-	getParamQuantity(ORGANIZE_PARAM)->description = "Selects a splice at the next gene boundary.";
-	getParamQuantity(SOS_PARAM)->description = "Crossfades live input and the recorded loop.";
+	getParamQuantity(VARI_PARAM)->description =
+		"Centre stops the tape. Unity forward at about 2:30, unity reverse at about 9:30; "
+		"it speeds up towards both ends (+1 octave clockwise, fast reverse counterclockwise).";
+	getParamQuantity(MORPH_PARAM)->description =
+		"Counterclockwise: a gap between genes. About 8:30: seamless. Clockwise: up to four overlapping "
+		"genes, then random panning and pitch. With a clock, the upper half time-stretches.";
+	getParamQuantity(ORGANIZE_PARAM)->description = "Selects the splice, adopted at the end of the current gene.";
+	getParamQuantity(SOS_PARAM)->description =
+		"Mix of live input and reel playback, for listening and for recording. Fully clockwise the reel is frozen.";
+	getParamQuantity(GENE_PARAM)->description = "Fully counterclockwise plays the whole splice; clockwise makes genes shorter.";
+	getParamQuantity(SLIDE_PARAM)->description = "Where in the splice genes (and Play) start.";
+
+	for (int i = 0; i < RETIRE_SLOTS; ++i)
+		retired[i].store(nullptr);
+	currentState.store(makeEmptyState());
+	engine.setHostRate(48000.f);
+	worker = std::thread([this]() { workerLoop(); });
 }
 
 Reelweave::~Reelweave() {
+	quit.store(true);
+	jobCv.notify_all();
+	if (worker.joinable())
+		worker.join();
 	ReelState* a = currentState.exchange(nullptr);
 	ReelState* b = pendingState.exchange(nullptr);
-	ReelState* c = retiredState.exchange(nullptr);
 	delete a;
 	if (b != a)
 		delete b;
-	if (c != a && c != b)
-		delete c;
+	if (heldPending && heldPending != a && heldPending != b)
+		delete heldPending;
+	for (int i = 0; i < RETIRE_SLOTS; ++i)
+		delete retired[i].exchange(nullptr);
 }
 
-ReelState* Reelweave::makeEmptyState(int sampleRate) {
+ReelState* Reelweave::makeEmptyState() {
 	ReelState* s = new ReelState;
-	s->reel.resize(std::max(1, sampleRate));
+	s->reel.allocate();
 	s->name = "Empty reel";
 	return s;
 }
 
-void Reelweave::onAdd(const AddEvent& e) {
-	if (!currentState.load()) {
-		int rate = (int) std::round(APP->engine->getSampleRate());
-		if (rate <= 0)
-			rate = 48000;
-		currentState.store(makeEmptyState(rate));
-	}
+ReelState* Reelweave::copyState(ReelState* src) {
+	ReelState* ns = makeEmptyState();
+	if (!src)
+		return ns;
+	int len = std::min(src->reel.lengthFrames, ns->reel.capacityFrames);
+	std::copy(src->reel.samples.begin(), src->reel.samples.begin() + (size_t) len * 2, ns->reel.samples.begin());
+	ns->reel.lengthFrames = len;
+	std::vector<int> markers;
+	int l = 0, sel = 0;
+	snapshotMarkers(src, markers, l, sel);
+	ns->splices.setMarkers(markers.data(), (int) markers.size(), len);
+	ns->splices.selected = ns->splices.clampIndex(sel);
+	ns->name = src->name;
+	ns->path = src->path;
+	ns->slot = src->slot;
+	ns->generation.store(src->generation.load() + 1);
+	ns->savedGeneration = src->savedGeneration;
+	return ns;
+}
 
-	// Embedded reel audio is loaded here; splice metadata is restored in dataFromJson().
+void Reelweave::onAdd(const AddEvent& e) {
+	added = true;
+	std::string dir;
 	try {
-		std::string path = system::join(getPatchStorageDirectory(), "reel.wav");
-		if (system::isFile(path)) {
-			std::string error;
-			if (!loadReelFromPath(path, error, false))
-				WARN("Reelweave: could not load patch audio: %s", error.c_str());
-		}
-		else if (!embedAudio) {
-			std::string path = reelPath;
-			if (path.empty() && activeReelSlot >= 0 && activeReelSlot < (int) reelPaths.size())
-				path = reelPaths[activeReelSlot];
-			if (!path.empty()) {
-				std::string error;
-				if (!loadReelFromPath(path, error, false))
-					WARN("Reelweave: could not load referenced reel: %s", error.c_str());
-			}
-		}
+		dir = getPatchStorageDirectory();
 	}
-	catch (Exception& e) {
-		WARN("Reelweave: patch storage unavailable: %s", e.what());
+	catch (Exception& ex) {
+		WARN("Reelweave: patch storage unavailable: %s", ex.what());
+	}
+	{
+		std::lock_guard<std::mutex> lock(stateMutex);
+		storageDir = dir;
+	}
+	std::string embedded = dir.empty() ? "" : system::join(dir, "reel.wav");
+	Job job;
+	job.applyJson = hasSavedJson;
+	if (!embedded.empty() && system::isFile(embedded)) {
+		job.type = Job::LOAD_FILE;
+		job.path = embedded;
+		job.patchReel = true;
+		postJob(job);
+		return;
+	}
+	std::string folder, path;
+	int slot;
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		folder = folderPath;
+		slot = activeReelSlot;
+		path = reelPath;
+		if (path.empty() && slot >= 0 && slot < (int) reelPaths.size())
+			path = reelPaths[slot];
+	}
+	if (!folder.empty() && slot >= 0) {
+		job.type = Job::LOAD_SLOT;
+		job.slot = slot;
+		postJob(job);
+	}
+	else if (!embedAudio && !path.empty()) {
+		job.type = Job::LOAD_FILE;
+		job.path = path;
+		postJob(job);
 	}
 }
 
-void Reelweave::onSave(const SaveEvent& e) {
+void Reelweave::onRemove(const RemoveEvent& e) {
+	// Flush a dirty folder reel when the module is deleted.
+	bool folderMode;
+	{
+		std::lock_guard<std::mutex> clock(configMutex);
+		folderMode = !folderPath.empty();
+	}
+	std::lock_guard<std::mutex> lock(stateMutex);
 	ReelState* s = currentState.load();
-	if (!s)
-		return;
-	try {
-		std::string dir = createPatchStorageDirectory();
-		std::string path = system::join(dir, "reel.wav");
-		if (!embedAudio) {
-			std::remove(path.c_str());
-			return;
-		}
-		if (s->reel.lengthFrames <= 0) {
-			std::remove(path.c_str());
-			return;
-		}
-		std::string error;
-		if (!saveWavReel(path, s->reel, s->splices, error))
-			WARN("Reelweave: could not save patch audio: %s", error.c_str());
-	}
-	catch (Exception& e) {
-		WARN("Reelweave: patch storage unavailable: %s", e.what());
-	}
+	if (s && folderMode)
+		saveIfDirtyLocked(s);
 }
 
 void Reelweave::onSampleRateChange(const SampleRateChangeEvent& e) {
-	int rate = (int) std::round(e.sampleRate);
-	if (rate <= 0)
-		rate = 48000;
-	ReelState* old = currentState.load();
-	if (!old) {
-		currentState.store(makeEmptyState(rate));
-		return;
-	}
-	if (old->reel.sampleRate == rate)
-		return;
-
-	ReelState* ns = makeEmptyState(rate);
-	ns->name = old->name;
-	if (old->reel.lengthFrames > 0) {
-		double ratio = (double) rate / old->reel.sampleRate;
-		int newLen = std::min(ns->reel.capacityFrames, std::max(1, (int) std::llround(old->reel.lengthFrames * ratio)));
-		ns->reel.lengthFrames = newLen;
-		for (int i = 0; i < newLen; i++) {
-			float pos = (float) ((double) i / ratio);
-			float l, r;
-			old->reel.readFrameCubic(pos, l, r);
-			float* f = ns->reel.frame(i);
-			f[0] = l;
-			f[1] = r;
-		}
-		for (int i = 0; i < old->splices.markerCount; i++) {
-			int m = (int) std::llround(old->splices.markers[i] * ratio);
-			ns->splices.addMarker(m, newLen);
-		}
-		ns->splices.selected = old->splices.clampIndex(old->splices.selected);
-	}
-	ReelState* p = pendingState.exchange(ns);
-	delete p;
+	// The reel always runs at 48 kHz; only the read/write increments change.
+	engine.setHostRate(e.sampleRate);
 }
 
 void Reelweave::onReset(const ResetEvent& e) {
 	Module::onReset(e);
-	ReelState* s = currentState.load();
-	if (s) {
-		s->reel.clear();
-		s->splices.clear();
-	}
 	engine.reset();
-	reelPath.clear();
-	reelPaths.clear();
-	activeReelSlot = 0;
+	options = TapeOptions();
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		reelPath.clear();
+		reelPaths.clear();
+		folderPath.clear();
+		activeReelSlot = 0;
+	}
 	updateBankAtomics();
 	embedAudio = true;
 	inputOnly = false;
 	inputGainStep = 1;
 	seamMs = 4;
+	hasSavedJson = false;
+	requestClear();
 }
 
 void Reelweave::onRandomize(const RandomizeEvent& e) {
-	for (int id : {SOS_PARAM, GENE_PARAM, VARI_PARAM, MORPH_PARAM, SLIDE_PARAM, ORGANIZE_PARAM})
+	for (int id : {GENE_PARAM, MORPH_PARAM, SLIDE_PARAM, ORGANIZE_PARAM})
 		params[id].setValue(random::uniform());
+	// Keep the tape moving forward-ish and the reel audible.
+	params[VARI_PARAM].setValue(0.6f + 0.4f * random::uniform());
 	for (int id : {GENE_ATT_PARAM, VARI_ATT_PARAM, SLIDE_ATT_PARAM})
 		params[id].setValue(random::uniform() * 2.f - 1.f);
 }
@@ -199,35 +271,8 @@ float Reelweave::inputGainDb() const {
 	return GAIN_STEPS_DB[i];
 }
 
-bool Reelweave::loadReelFromPath(const std::string& path, std::string& error, bool addToBank) {
-	ReelState* old = currentState.load();
-	int rate = old ? old->reel.sampleRate : (int) std::round(APP->engine->getSampleRate());
-	if (rate <= 0)
-		rate = 48000;
-
-	WavReelData data;
-	if (!loadWavReel(path, rate, data, error))
-		return false;
-
-	ReelState* ns = makeEmptyState(rate);
-	ns->name = system::getFilename(path);
-	ns->reel.lengthFrames = std::min(ns->reel.capacityFrames, data.frames);
-	if (!data.stereo.empty()) {
-		size_t samples = (size_t) ns->reel.lengthFrames * 2;
-		std::copy(data.stereo.begin(), data.stereo.begin() + std::min(samples, data.stereo.size()), ns->reel.samples.begin());
-	}
-	for (int cue : data.cueFrames) {
-		if (cue > 0 && cue < ns->reel.lengthFrames)
-			ns->splices.addMarker(cue, ns->reel.lengthFrames);
-	}
-	ns->splices.selected = 0;
-
-	ReelState* p = pendingState.exchange(ns);
-	delete p;
-	reelPath = path;
-	if (addToBank)
-		addReelToBank(path);
-	return true;
+bool Reelweave::isBusy() const {
+	return busyCount.load() > 0 || heavyReqSeq.load() != heavyDoneSeq.load() || pendingState.load() != nullptr || heldPending;
 }
 
 void Reelweave::updateBankAtomics() {
@@ -235,300 +280,841 @@ void Reelweave::updateBankAtomics() {
 	activeSlotAtomic.store(activeReelSlot);
 }
 
-void Reelweave::addReelToBank(const std::string& path) {
-	if (path.empty())
-		return;
-	auto it = std::find(reelPaths.begin(), reelPaths.end(), path);
-	if (it != reelPaths.end()) {
-		activeReelSlot = (int) (it - reelPaths.begin());
+// ---------------------------------------------------------------- jobs (UI side)
+
+void Reelweave::postJob(const Job& job) {
+	{
+		std::lock_guard<std::mutex> lock(jobMutex);
+		jobs.push_back(job);
 	}
-	else if (activeReelSlot >= 0 && activeReelSlot < (int) reelPaths.size() && reelPaths[activeReelSlot].empty()) {
-		reelPaths[activeReelSlot] = path;
-	}
-	else if (reelPaths.size() < 32) {
-		reelPaths.push_back(path);
-		activeReelSlot = (int) reelPaths.size() - 1;
-	}
-	else {
-		activeReelSlot = std::max(0, std::min(31, activeReelSlot));
-		reelPaths[activeReelSlot] = path;
-	}
-	updateBankAtomics();
+	jobCv.notify_one();
 }
 
-void Reelweave::previewReelSlot(int index) {
-	if (index < 0)
-		return;
-	int bank = (int) reelPaths.size();
-	if (index >= bank) {
-		if (index == bank) {
-			ReelState* old = currentState.load();
-			int rate = old ? old->reel.sampleRate : (int) std::round(APP->engine->getSampleRate());
-			if (rate <= 0)
-				rate = 48000;
-			ReelState* ns = makeEmptyState(rate);
-			ns->name = "New reel";
-			ReelState* p = pendingState.exchange(ns);
-			delete p;
-			reelPath.clear();
-			activeReelSlot = -1;
-			updateBankAtomics();
+void Reelweave::requestLoad(const std::string& path) {
+	Job j;
+	j.type = Job::LOAD_FILE;
+	j.path = path;
+	j.addToBank = true;
+	postJob(j);
+}
+
+void Reelweave::requestExport(const std::string& path) {
+	Job j;
+	j.type = Job::EXPORT_FILE;
+	j.path = path;
+	postJob(j);
+}
+
+void Reelweave::requestClear() {
+	Job j;
+	j.type = Job::CLEAR_REEL;
+	postJob(j);
+}
+
+void Reelweave::requestFolder(const std::string& path) {
+	Job j;
+	j.type = Job::SET_FOLDER;
+	j.path = path;
+	postJob(j);
+}
+
+void Reelweave::requestSlot(int slot) {
+	Job j;
+	j.type = Job::LOAD_SLOT;
+	j.slot = slot;
+	postJob(j);
+}
+
+// ---------------------------------------------------------------- worker
+
+void Reelweave::workerLoop() {
+	while (!quit.load()) {
+		Job job;
+		bool have = false;
+		{
+			std::unique_lock<std::mutex> lock(jobMutex);
+			jobCv.wait_for(lock, std::chrono::milliseconds(20), [&]() { return quit.load() || !jobs.empty(); });
+			if (quit.load())
+				break;
+			if (!jobs.empty()) {
+				job = jobs.front();
+				jobs.pop_front();
+				have = true;
+			}
 		}
-		return;
-	}
-	std::string path = reelPaths[index];
-	if (path.empty()) {
-		ReelState* old = currentState.load();
-		int rate = old ? old->reel.sampleRate : (int) std::round(APP->engine->getSampleRate());
-		if (rate <= 0)
-			rate = 48000;
-		ReelState* ns = makeEmptyState(rate);
-		ns->name = "New reel";
-		ReelState* p = pendingState.exchange(ns);
-		delete p;
-		reelPath.clear();
-	}
-	else {
-		std::string error;
-		if (!loadReelFromPath(path, error, false)) {
-			WARN("Reelweave: could not preview reel: %s", error.c_str());
-			return;
+		if (have) {
+			busyCount++;
+			runJob(job);
+			busyCount--;
 		}
+		pollAudioRequests();
+		drainRetired();
 	}
-	activeReelSlot = index;
-	updateBankAtomics();
 }
 
-void Reelweave::commitReelSlot(int index) {
-	int bank = (int) reelPaths.size();
-	if (index >= bank) {
-		if (bank < 32) {
-			reelPaths.push_back("");
-			activeReelSlot = (int) reelPaths.size() - 1;
+void Reelweave::publish(ReelState* s, bool clean) {
+	if (clean)
+		s->savedGeneration = s->generation.load();
+	ReelState* old = pendingState.exchange(s);
+	// A pending state the audio thread never adopted is still ours to free.
+	delete old;
+}
+
+void Reelweave::drainRetired() {
+	std::lock_guard<std::mutex> lock(stateMutex);
+	for (int i = 0; i < RETIRE_SLOTS; ++i) {
+		ReelState* r = retired[i].exchange(nullptr);
+		delete r;
+	}
+}
+
+bool Reelweave::snapshotMarkers(ReelState* s, std::vector<int>& markers, int& length, int& selected) {
+	for (int attempt = 0; attempt < 50; ++attempt) {
+		uint32_t a = s->seq.load(std::memory_order_acquire);
+		if (a & 1u) {
+			std::this_thread::yield();
+			continue;
 		}
-		else {
-			activeReelSlot = -1;
-		}
+		int count = std::max(0, std::min(SpliceMap::MAX_MARKERS, s->splices.markerCount));
+		markers.assign(s->splices.markers.begin(), s->splices.markers.begin() + count);
+		length = s->reel.lengthFrames;
+		selected = s->splices.selected;
+		uint32_t b = s->seq.load(std::memory_order_acquire);
+		if (a == b)
+			return true;
 	}
-	else {
-		activeReelSlot = index;
-	}
-	updateBankAtomics();
+	return false;
 }
 
-void Reelweave::deleteReelSlot(int index) {
-	if (index < 0 || index >= (int) reelPaths.size())
-		return;
-	reelPaths.erase(reelPaths.begin() + index);
-	if (activeReelSlot > index)
-		activeReelSlot--;
-	else if (activeReelSlot == index)
-		activeReelSlot = std::min(index, (int) reelPaths.size() - 1);
-	if (reelPaths.empty())
-		activeReelSlot = -1;
-	updateBankAtomics();
-
-	if (activeReelSlot >= 0 && activeReelSlot < (int) reelPaths.size() && !reelPaths[activeReelSlot].empty()) {
-		std::string error;
-		if (!loadReelFromPath(reelPaths[activeReelSlot], error, false))
-			WARN("Reelweave: could not load reel after delete: %s", error.c_str());
-	}
-	else {
-		ReelState* old = currentState.load();
-		int rate = old ? old->reel.sampleRate : (int) std::round(APP->engine->getSampleRate());
-		if (rate <= 0)
-			rate = 48000;
-		ReelState* ns = makeEmptyState(rate);
-		ns->name = "New reel";
-		ReelState* p = pendingState.exchange(ns);
-		delete p;
-		reelPath.clear();
-	}
-}
-
-void Reelweave::cycleInputGain() {
-	inputGainStep = (inputGainStep + 1) % 4;
-}
-
-bool Reelweave::saveReelToPath(const std::string& path, std::string& error) {
-	ReelState* s = currentState.load();
-	if (!s || s->reel.lengthFrames <= 0) {
+bool Reelweave::saveStateToFile(ReelState* s, const std::string& path, std::string& error) {
+	std::vector<int> markers;
+	int length = 0, selected = 0;
+	snapshotMarkers(s, markers, length, selected);
+	if (length <= 0) {
 		error = "Reel is empty";
 		return false;
 	}
-	if (engine.recording) {
-		error = "Stop recording before exporting";
+	std::string tmp = path + ".tmp";
+	if (!saveWavReel(tmp, s->reel.samples.data(), length, markers, error))
 		return false;
+	if (!system::rename(tmp, path)) {
+		system::remove(path);
+		if (!system::rename(tmp, path)) {
+			error = "Could not replace " + path;
+			return false;
+		}
 	}
-	if (!saveWavReel(path, s->reel, s->splices, error))
-		return false;
-	addReelToBank(path);
 	return true;
 }
 
-void Reelweave::clearReel() {
-	ReelState* old = currentState.load();
-	int rate = old ? old->reel.sampleRate : (int) std::round(APP->engine->getSampleRate());
-	if (rate <= 0)
-		rate = 48000;
-	ReelState* ns = makeEmptyState(rate);
-	ReelState* p = pendingState.exchange(ns);
-	delete p;
-	reelPath.clear();
+bool Reelweave::saveIfDirtyLocked(ReelState* s) {
+	if (!s || s->reel.lengthFrames <= 0)
+		return false;
+	uint32_t gen = s->generation.load();
+	if (gen == s->savedGeneration)
+		return false;
+	std::string path = s->path;
+	bool folderMode;
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		folderMode = !folderPath.empty();
+	}
+	if (path.empty() && s->slot >= 0 && !folderMode && !storageDir.empty()) {
+		// Bank mode: keep unsaved bank reels in the patch folder instead of losing them.
+		system::createDirectories(storageDir);
+		path = system::join(storageDir, string::f("bank_%02d.wav", s->slot + 1));
+		s->path = path;
+		std::lock_guard<std::mutex> lock(configMutex);
+		if (s->slot < (int) reelPaths.size())
+			reelPaths[s->slot] = path;
+	}
+	if (path.empty())
+		return false;
+	std::string error;
+	if (!saveStateToFile(s, path, error)) {
+		WARN("Reelweave: could not save reel %s: %s", path.c_str(), error.c_str());
+		return false;
+	}
+	s->savedGeneration = gen;
+	return true;
 }
 
-void Reelweave::unloadRetired() {
-	ReelState* r = retiredState.exchange(nullptr);
-	delete r;
+ReelState* Reelweave::loadFileState(const std::string& path, std::string& error) {
+	WavReelData data;
+	if (!loadWavReel(path, data, error))
+		return nullptr;
+	ReelState* ns = makeEmptyState();
+	ns->name = system::getFilename(path);
+	ns->reel.lengthFrames = std::min(ns->reel.capacityFrames, data.frames);
+	size_t samples = std::min((size_t) ns->reel.lengthFrames * 2, data.stereo.size());
+	std::copy(data.stereo.begin(), data.stereo.begin() + samples, ns->reel.samples.begin());
+	ns->splices.setMarkers(data.cueFrames.data(), (int) data.cueFrames.size(), ns->reel.lengthFrames);
+	ns->splices.selected = 0;
+	return ns;
 }
 
-void Reelweave::applySavedMarkers() {
-	if (!hasSavedMarkers)
+void Reelweave::applyJsonMarkers(ReelState* s) {
+	if (!hasSavedJson)
 		return;
+	// The patch JSON is autosaved more often than the WAV, so it wins when the
+	// lengths agree.
+	if (savedLength >= 0 && std::abs(savedLength - s->reel.lengthFrames) <= 1) {
+		s->splices.setMarkers(savedMarkers.data(), (int) savedMarkers.size(), s->reel.lengthFrames);
+	}
+	s->splices.selected = s->splices.clampIndex(savedSelected);
+}
+
+void Reelweave::runJob(const Job& job) {
+	switch (job.type) {
+		case Job::LOAD_FILE: {
+			std::string error;
+			ReelState* ns = loadFileState(job.path, error);
+			if (!ns) {
+				WARN("Reelweave: could not load %s: %s", job.path.c_str(), error.c_str());
+				return;
+			}
+			if (job.applyJson)
+				applyJsonMarkers(ns);
+			if (!job.patchReel) {
+				std::lock_guard<std::mutex> lock(configMutex);
+				reelPath = job.path;
+				if (job.addToBank) {
+					auto it = std::find(reelPaths.begin(), reelPaths.end(), job.path);
+					if (it != reelPaths.end())
+						activeReelSlot = (int) (it - reelPaths.begin());
+					else if (reelPaths.size() < 32) {
+						reelPaths.push_back(job.path);
+						activeReelSlot = (int) reelPaths.size() - 1;
+					}
+					else {
+						activeReelSlot = std::max(0, std::min(31, activeReelSlot));
+						reelPaths[activeReelSlot] = job.path;
+					}
+				}
+				ns->path = folderPath.empty() ? "" : job.path;
+				ns->slot = activeReelSlot;
+				updateBankAtomics();
+			}
+			else {
+				std::lock_guard<std::mutex> lock(configMutex);
+				ns->slot = activeReelSlot;
+				if (!folderPath.empty() && activeReelSlot >= 0 && activeReelSlot < (int) reelPaths.size())
+					ns->path = reelPaths[activeReelSlot];
+			}
+			publish(ns);
+			break;
+		}
+		case Job::EXPORT_FILE: {
+			std::string error;
+			bool ok;
+			{
+				std::lock_guard<std::mutex> lock(stateMutex);
+				ReelState* s = currentState.load();
+				ok = s && saveStateToFile(s, job.path, error);
+			}
+			if (!ok) {
+				WARN("Reelweave: could not export %s: %s", job.path.c_str(), error.c_str());
+				return;
+			}
+			std::lock_guard<std::mutex> lock(configMutex);
+			reelPath = job.path;
+			if (std::find(reelPaths.begin(), reelPaths.end(), job.path) == reelPaths.end() && reelPaths.size() < 32) {
+				reelPaths.push_back(job.path);
+				activeReelSlot = (int) reelPaths.size() - 1;
+			}
+			updateBankAtomics();
+			break;
+		}
+		case Job::CLEAR_REEL: {
+			ReelState* ns = makeEmptyState();
+			{
+				std::lock_guard<std::mutex> lock(stateMutex);
+				ReelState* s = currentState.load();
+				if (s) {
+					ns->path = s->path;
+					ns->slot = s->slot;
+				}
+			}
+			publish(ns);
+			break;
+		}
+		case Job::APPLY_MARKERS: {
+			ReelState* ns;
+			{
+				std::lock_guard<std::mutex> lock(stateMutex);
+				ns = copyState(currentState.load());
+			}
+			applyJsonMarkers(ns);
+			publish(ns);
+			break;
+		}
+		case Job::SET_FOLDER: {
+			{
+				std::lock_guard<std::mutex> lock(stateMutex);
+				saveIfDirtyLocked(currentState.load());
+			}
+			std::vector<std::string> files = scanFolder(job.path);
+			{
+				std::lock_guard<std::mutex> lock(configMutex);
+				folderPath = job.path;
+				reelPaths = files;
+				activeReelSlot = 0;
+				updateBankAtomics();
+			}
+			readOptionsFile(job.path);
+			switchToSlot(0, false, true);
+			break;
+		}
+		case Job::LOAD_SLOT:
+			switchToSlot(job.slot, true, true);
+			break;
+		case Job::DELETE_SLOT:
+			deleteSlot(job.slot);
+			break;
+	}
+}
+
+void Reelweave::switchToSlot(int slot, bool saveOutgoing, bool commitNew) {
+	if (saveOutgoing) {
+		std::lock_guard<std::mutex> lock(stateMutex);
+		saveIfDirtyLocked(currentState.load());
+	}
+	std::string path;
+	bool isNew;
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		slot = std::max(0, std::min((int) reelPaths.size(), slot));
+		isNew = slot >= (int) reelPaths.size();
+		if (!isNew)
+			path = reelPaths[slot];
+		if (isNew && commitNew && reelPaths.size() < 32) {
+			std::string np = folderPath.empty() ? "" : newFolderReelPath();
+			reelPaths.push_back(np);
+			path = np;
+		}
+		activeReelSlot = slot;
+		updateBankAtomics();
+	}
+	ReelState* ns = nullptr;
+	if (!path.empty() && system::isFile(path)) {
+		std::string error;
+		ns = loadFileState(path, error);
+		if (!ns)
+			WARN("Reelweave: could not load %s: %s", path.c_str(), error.c_str());
+	}
+	if (!ns) {
+		ns = makeEmptyState();
+		ns->name = "New reel";
+	}
+	ns->path = folderPath.empty() ? (path.empty() ? "" : path) : (path.empty() ? newFolderReelPath() : path);
+	ns->slot = slot;
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		if (!path.empty())
+			reelPath = path;
+	}
+	publish(ns);
+}
+
+void Reelweave::deleteSlot(int slot) {
+	bool empty;
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		if (slot < 0 || slot >= (int) reelPaths.size())
+			return;
+		std::string path = reelPaths[slot];
+		if (!folderPath.empty() && !path.empty() && system::isFile(path)) {
+			// Keep a backup instead of destroying the file outright.
+			std::string backup = path + ".deleted";
+			system::remove(backup);
+			system::rename(path, backup);
+		}
+		reelPaths.erase(reelPaths.begin() + slot);
+		empty = reelPaths.empty();
+		updateBankAtomics();
+	}
+	{
+		// The deleted reel must not be autosaved back.
+		std::lock_guard<std::mutex> lock(stateMutex);
+		ReelState* s = currentState.load();
+		if (s)
+			s->savedGeneration = s->generation.load();
+	}
+	if (empty) {
+		forceExitReelMode.store(true);
+		switchToSlot(0, false, true);
+	}
+	else {
+		switchToSlot(std::min(slot, (int) reelPaths.size() - 1), false, false);
+	}
+	workerLoadedSel = activeReelSlot;
+}
+
+void Reelweave::pollAudioRequests() {
+	// Heavy edits requested by the panel gestures run here, on a copy.
+	uint32_t seq = heavyReqSeq.load();
+	if (seq != workerHeavySeen) {
+		workerHeavySeen = seq;
+		int type = heavyReqType.load();
+		int splice = heavyReqSplice.load();
+		busyCount++;
+		ReelState* ns;
+		{
+			std::lock_guard<std::mutex> lock(stateMutex);
+			ns = copyState(currentState.load());
+		}
+		if (type == TapeEngine::HEAVY_DELETE_SPLICE_AUDIO) {
+			ns->splices.selected = ns->splices.clampIndex(splice);
+			ns->splices.deleteSpliceAudio(ns->reel);
+		}
+		else if (type == TapeEngine::HEAVY_CLEAR_REEL) {
+			ns->reel.clear();
+			ns->splices.clear();
+		}
+		ns->generation.fetch_add(1);
+		publish(ns, false); // still needs saving to its file
+		heavyDoneSeq.store(seq);
+		busyCount--;
+	}
+
+	// Reel Mode browsing: debounced previews, commit on exit, deletes.
+	bool rm = reelModeAtomic.load();
+	int sel = reelSelectAtomic.load();
+	double now = nowSeconds();
+	if (rm && !workerReelMode) {
+		workerReelMode = true;
+		workerLastSel = sel;
+		workerLoadedSel = activeSlotAtomic.load();
+		workerSelTime = now;
+	}
+	if (rm) {
+		if (sel != workerLastSel) {
+			workerLastSel = sel;
+			workerSelTime = now;
+		}
+		if (sel != workerLoadedSel && now - workerSelTime > 0.15) {
+			switchToSlot(sel, true, false);
+			workerLoadedSel = sel;
+		}
+		uint32_t del = reelDeleteSeq.load();
+		if (del != workerDeleteSeen) {
+			workerDeleteSeen = del;
+			deleteSlot(workerLoadedSel);
+		}
+	}
+	else if (workerReelMode) {
+		workerReelMode = false;
+		bool created = false;
+		std::string np;
+		int slot = 0;
+		{
+			std::lock_guard<std::mutex> lock(configMutex);
+			if (workerLoadedSel >= (int) reelPaths.size() && reelPaths.size() < 32) {
+				// Leaving Reel Mode on the NEW slot creates the reel.
+				np = folderPath.empty() ? "" : newFolderReelPath();
+				reelPaths.push_back(np);
+				activeReelSlot = (int) reelPaths.size() - 1;
+				slot = activeReelSlot;
+				created = true;
+			}
+			updateBankAtomics();
+		}
+		if (created) {
+			std::lock_guard<std::mutex> slock(stateMutex);
+			ReelState* s = currentState.load();
+			if (s) {
+				s->path = np;
+				s->slot = slot;
+			}
+		}
+		workerDeleteSeen = reelDeleteSeq.load();
+	}
+	else {
+		workerDeleteSeen = reelDeleteSeq.load();
+	}
+}
+
+// ---------------------------------------------------------------- folders
+
+std::vector<std::string> Reelweave::scanFolder(const std::string& dir) {
+	std::vector<std::string> files;
+	for (const char* c = FOLDER_NAMES; *c; ++c) {
+		std::string p = system::join(dir, string::f("mg%c.wav", *c));
+		if (system::isFile(p))
+			files.push_back(p);
+	}
+	return files;
+}
+
+std::string Reelweave::newFolderReelPath() {
+	// configMutex must be held. NEW takes the first unused name.
+	if (folderPath.empty())
+		return "";
+	for (const char* c = FOLDER_NAMES; *c; ++c) {
+		std::string p = system::join(folderPath, string::f("mg%c.wav", *c));
+		if (system::isFile(p))
+			continue;
+		if (std::find(reelPaths.begin(), reelPaths.end(), p) != reelPaths.end())
+			continue;
+		return p;
+	}
+	return "";
+}
+
+void Reelweave::readOptionsFile(const std::string& dir) {
+	std::string path = system::join(dir, "options.txt");
+	FILE* f = std::fopen(path.c_str(), "r");
+	if (!f)
+		return;
+	char line[256];
+	TapeOptions o = options;
+	while (std::fgets(line, sizeof(line), f)) {
+		char code[8] = {};
+		float v = 0.f;
+		if (std::sscanf(line, "%7s %f", code, &v) != 2)
+			continue;
+		std::string k = code;
+		int iv = (int) std::lround(v);
+		if (k == "vsop") o.vsop = clamp(iv, 0, 2);
+		else if (k == "inop") o.inop = clamp(iv, 0, 1);
+		else if (k == "pmin") o.pmin = clamp(iv, 0, 1);
+		else if (k == "omod") o.omod = clamp(iv, 0, 1);
+		else if (k == "gnsm") o.gnsm = clamp(iv, 0, 1);
+		else if (k == "rsop") o.rsop = clamp(iv, 0, 1);
+		else if (k == "pmod") o.pmod = clamp(iv, 0, 2);
+		else if (k == "ckop") o.ckop = clamp(iv, 0, 2);
+		else if (k == "cvop") o.cvop = clamp(iv, 0, 1);
+		else if (k == "mcr1") o.mcr[0] = clamp(v, -16.f, 16.f);
+		else if (k == "mcr2") o.mcr[1] = clamp(v, -16.f, 16.f);
+		else if (k == "mcr3") o.mcr[2] = clamp(v, -16.f, 16.f);
+	}
+	std::fclose(f);
+	options = o;
+}
+
+void Reelweave::writeOptionsFile() {
+	std::string dir;
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		dir = folderPath;
+	}
+	if (dir.empty())
+		return;
+	std::string path = system::join(dir, "options.txt");
+	// Preserve unknown and header lines, rewrite the option lines.
+	std::vector<std::string> lines;
+	if (FILE* f = std::fopen(path.c_str(), "r")) {
+		char line[256];
+		while (std::fgets(line, sizeof(line), f))
+			lines.push_back(line);
+		std::fclose(f);
+	}
+	const TapeOptions& o = options;
+	struct Entry {
+		const char* code;
+		std::string value;
+	};
+	Entry entries[] = {
+		{"vsop", string::f("%d", o.vsop)}, {"inop", string::f("%d", o.inop)}, {"pmin", string::f("%d", o.pmin)},
+		{"omod", string::f("%d", o.omod)}, {"gnsm", string::f("%d", o.gnsm)}, {"rsop", string::f("%d", o.rsop)},
+		{"pmod", string::f("%d", o.pmod)}, {"ckop", string::f("%d", o.ckop)}, {"cvop", string::f("%d", o.cvop)},
+		{"mcr1", string::f("%.5f", o.mcr[0])}, {"mcr2", string::f("%.5f", o.mcr[1])}, {"mcr3", string::f("%.5f", o.mcr[2])},
+	};
+	bool written[12] = {};
+	for (std::string& l : lines) {
+		char code[8] = {};
+		float v;
+		if (std::sscanf(l.c_str(), "%7s %f", code, &v) != 2)
+			continue;
+		for (int i = 0; i < 12; ++i) {
+			if (std::string(code) == entries[i].code) {
+				l = std::string(entries[i].code) + " " + entries[i].value + "\n";
+				written[i] = true;
+			}
+		}
+	}
+	for (int i = 0; i < 12; ++i)
+		if (!written[i])
+			lines.push_back(std::string(entries[i].code) + " " + entries[i].value + "\n");
+	if (FILE* f = std::fopen(path.c_str(), "w")) {
+		for (const std::string& l : lines)
+			std::fputs(l.c_str(), f);
+		std::fclose(f);
+	}
+}
+
+// ---------------------------------------------------------------- persistence
+
+void Reelweave::onSave(const SaveEvent& e) {
+	std::lock_guard<std::mutex> lock(stateMutex);
 	ReelState* s = currentState.load();
 	if (!s)
 		return;
-	s->splices.setMarkers(savedMarkers.data(), (int) savedMarkers.size(), s->reel.lengthFrames);
-	s->splices.selected = std::max(0, std::min(s->splices.selected, s->splices.spliceCount() - 1));
+	try {
+		std::string dir = createPatchStorageDirectory();
+		storageDir = dir;
+		std::string path = system::join(dir, "reel.wav");
+		if (!embedAudio || s->reel.lengthFrames <= 0) {
+			system::remove(path);
+		}
+		else {
+			// Skip the rewrite when nothing changed since the last save.
+			uint32_t gen = s->generation.load();
+			if (gen != lastSavedGeneration || !system::isFile(path)) {
+				std::string error;
+				if (saveStateToFile(s, path, error))
+					lastSavedGeneration = gen;
+				else
+					WARN("Reelweave: could not save patch audio: %s", error.c_str());
+			}
+		}
+	}
+	catch (Exception& ex) {
+		WARN("Reelweave: patch storage unavailable: %s", ex.what());
+	}
+	// Folder reels behave like a card: always saved.
+	bool folderMode;
+	{
+		std::lock_guard<std::mutex> clock(configMutex);
+		folderMode = !folderPath.empty();
+	}
+	if (folderMode)
+		saveIfDirtyLocked(s);
 }
 
 json_t* Reelweave::dataToJson() {
 	json_t* rootJ = json_object();
-	ReelState* s = currentState.load();
-	if (s) {
-		json_object_set_new(rootJ, "length", json_integer(s->reel.lengthFrames));
-		json_object_set_new(rootJ, "sampleRate", json_integer(s->reel.sampleRate));
-		json_object_set_new(rootJ, "selected", json_integer(s->splices.selected));
-		json_t* markersJ = json_array();
-		for (int i = 0; i < s->splices.markerCount; i++)
-			json_array_append_new(markersJ, json_integer(s->splices.markers[i]));
-		json_object_set_new(rootJ, "markers", markersJ);
+	json_object_set_new(rootJ, "schema", json_integer(2));
+	{
+		std::lock_guard<std::mutex> lock(stateMutex);
+		ReelState* s = currentState.load();
+		if (s) {
+			std::vector<int> markers;
+			int length = 0, selected = 0;
+			snapshotMarkers(s, markers, length, selected);
+			json_object_set_new(rootJ, "length", json_integer(length));
+			json_object_set_new(rootJ, "sampleRate", json_integer(ReelBuffer::RATE));
+			json_object_set_new(rootJ, "selected", json_integer(engine.currentSplice));
+			json_t* markersJ = json_array();
+			for (int m : markers)
+				json_array_append_new(markersJ, json_integer(m));
+			json_object_set_new(rootJ, "markers", markersJ);
+		}
 	}
 	json_object_set_new(rootJ, "embedAudio", json_boolean(embedAudio));
-	json_object_set_new(rootJ, "reelPath", json_string(reelPath.c_str()));
 	json_object_set_new(rootJ, "inputOnly", json_boolean(inputOnly));
 	json_object_set_new(rootJ, "inputGainStep", json_integer(inputGainStep));
 	json_object_set_new(rootJ, "seamMs", json_integer(seamMs));
-	json_object_set_new(rootJ, "activeReelSlot", json_integer(activeReelSlot));
-	json_t* bankJ = json_array();
-	for (const std::string& p : reelPaths)
-		json_array_append_new(bankJ, json_string(p.c_str()));
-	json_object_set_new(rootJ, "reelBank", bankJ);
+	{
+		std::lock_guard<std::mutex> lock(configMutex);
+		json_object_set_new(rootJ, "reelPath", json_string(reelPath.c_str()));
+		json_object_set_new(rootJ, "folderPath", json_string(folderPath.c_str()));
+		json_object_set_new(rootJ, "activeReelSlot", json_integer(activeReelSlot));
+		json_t* bankJ = json_array();
+		for (const std::string& p : reelPaths)
+			json_array_append_new(bankJ, json_string(p.c_str()));
+		json_object_set_new(rootJ, "reelBank", bankJ);
+	}
+	json_t* optJ = json_object();
+	json_object_set_new(optJ, "vsop", json_integer(options.vsop));
+	json_object_set_new(optJ, "inop", json_integer(options.inop));
+	json_object_set_new(optJ, "pmin", json_integer(options.pmin));
+	json_object_set_new(optJ, "omod", json_integer(options.omod));
+	json_object_set_new(optJ, "gnsm", json_integer(options.gnsm));
+	json_object_set_new(optJ, "rsop", json_integer(options.rsop));
+	json_object_set_new(optJ, "pmod", json_integer(options.pmod));
+	json_object_set_new(optJ, "ckop", json_integer(options.ckop));
+	json_object_set_new(optJ, "cvop", json_integer(options.cvop));
+	json_object_set_new(optJ, "mcr1", json_real(options.mcr[0]));
+	json_object_set_new(optJ, "mcr2", json_real(options.mcr[1]));
+	json_object_set_new(optJ, "mcr3", json_real(options.mcr[2]));
+	json_object_set_new(optJ, "splitStaysLeft", json_boolean(options.splitStaysLeft));
+	json_object_set_new(rootJ, "options", optJ);
 	return rootJ;
 }
 
 void Reelweave::dataFromJson(json_t* rootJ) {
-	json_t* embedJ = json_object_get(rootJ, "embedAudio");
-	if (embedJ)
-		embedAudio = json_boolean_value(embedJ);
-	json_t* pathJ = json_object_get(rootJ, "reelPath");
-	if (pathJ)
-		reelPath = json_string_value(pathJ);
-	json_t* onlyJ = json_object_get(rootJ, "inputOnly");
-	if (onlyJ)
-		inputOnly = json_boolean_value(onlyJ);
-	json_t* gainJ = json_object_get(rootJ, "inputGainStep");
-	if (gainJ)
-		inputGainStep = std::max(0, std::min(3, (int) json_integer_value(gainJ)));
-	json_t* seamJ = json_object_get(rootJ, "seamMs");
-	if (seamJ)
-		seamMs = std::max(1, std::min(50, (int) json_integer_value(seamJ)));
+	auto str = [](json_t* j) -> std::string {
+		const char* s = j ? json_string_value(j) : nullptr;
+		return s ? std::string(s) : std::string();
+	};
 
-	reelPaths.clear();
-	json_t* bankJ = json_object_get(rootJ, "reelBank");
-	if (bankJ) {
-		size_t i;
-		json_t* v;
-		json_array_foreach(bankJ, i, v) {
-			if (reelPaths.size() < 32)
-				reelPaths.push_back(json_string_value(v) ? json_string_value(v) : "");
-		}
+	// Patches and presets from before schema 2 used a different Vari-Speed and
+	// Morph taper. Move their knobs so the landmarks (stop, unity, seamless,
+	// time-stretch threshold) land where they were.
+	if (!json_object_get(rootJ, "schema")) {
+		auto remap = [](float x, const float* from, const float* to, int n) {
+			x = clamp(x, 0.f, 1.f);
+			for (int i = 1; i < n; ++i) {
+				if (x <= from[i]) {
+					float t = (x - from[i - 1]) / std::max(1e-6f, from[i] - from[i - 1]);
+					return to[i - 1] + (to[i] - to[i - 1]) * t;
+				}
+			}
+			return to[n - 1];
+		};
+		const float variFrom[5] = {0.f, 0.5f - 75.f / 270.f, 0.5f, 0.5f + 75.f / 270.f, 1.f};
+		const float variTo[5] = {0.f, VariSpeedMap::unityReverse(), 0.5f, VariSpeedMap::unityForward(), 1.f};
+		const float morphFrom[4] = {0.f, 0.25f, 0.5f, 1.f};
+		const float morphTo[4] = {0.f, MorphMap::seamless(), MorphMap::X(-30.f), 1.f};
+		params[VARI_PARAM].setValue(remap(params[VARI_PARAM].getValue(), variFrom, variTo, 5));
+		params[MORPH_PARAM].setValue(remap(params[MORPH_PARAM].getValue(), morphFrom, morphTo, 4));
 	}
-	json_t* activeJ = json_object_get(rootJ, "activeReelSlot");
-	activeReelSlot = activeJ ? (int) json_integer_value(activeJ) : 0;
-	if (activeReelSlot < -1)
-		activeReelSlot = -1;
-	if (activeReelSlot >= (int) reelPaths.size())
-		activeReelSlot = reelPaths.empty() ? -1 : 0;
-	updateBankAtomics();
+	if (json_t* j = json_object_get(rootJ, "embedAudio"))
+		embedAudio = json_boolean_value(j);
+	if (json_t* j = json_object_get(rootJ, "inputOnly"))
+		inputOnly = json_boolean_value(j);
+	if (json_t* j = json_object_get(rootJ, "inputGainStep"))
+		inputGainStep = clamp((int) json_integer_value(j), 0, 3);
+	if (json_t* j = json_object_get(rootJ, "seamMs"))
+		seamMs = clamp((int) json_integer_value(j), 1, 50);
 
+	{
+		// Only keys that are present change the configuration (presets carry none).
+		std::lock_guard<std::mutex> lock(configMutex);
+		if (json_t* j = json_object_get(rootJ, "reelPath"))
+			reelPath = str(j);
+		if (json_t* j = json_object_get(rootJ, "folderPath"))
+			folderPath = str(j);
+		if (json_t* bankJ = json_object_get(rootJ, "reelBank")) {
+			reelPaths.clear();
+			size_t i;
+			json_t* v;
+			json_array_foreach(bankJ, i, v) {
+				if (reelPaths.size() < 32)
+					reelPaths.push_back(str(v));
+			}
+		}
+		if (json_t* activeJ = json_object_get(rootJ, "activeReelSlot"))
+			activeReelSlot = (int) json_integer_value(activeJ);
+		activeReelSlot = clamp(activeReelSlot, -1, std::max(0, (int) reelPaths.size()));
+		updateBankAtomics();
+	}
+
+	if (json_t* optJ = json_object_get(rootJ, "options")) {
+		auto geti = [&](const char* k, int lo, int hi, int& dst) {
+			if (json_t* j = json_object_get(optJ, k))
+				dst = clamp((int) json_integer_value(j), lo, hi);
+		};
+		geti("vsop", 0, 2, options.vsop);
+		geti("inop", 0, 1, options.inop);
+		geti("pmin", 0, 1, options.pmin);
+		geti("omod", 0, 1, options.omod);
+		geti("gnsm", 0, 1, options.gnsm);
+		geti("rsop", 0, 1, options.rsop);
+		geti("pmod", 0, 2, options.pmod);
+		geti("ckop", 0, 2, options.ckop);
+		geti("cvop", 0, 1, options.cvop);
+		const char* mk[3] = {"mcr1", "mcr2", "mcr3"};
+		for (int i = 0; i < 3; ++i)
+			if (json_t* j = json_object_get(optJ, mk[i]))
+				options.mcr[i] = clamp((float) json_number_value(j), -16.f, 16.f);
+		if (json_t* j = json_object_get(optJ, "splitStaysLeft"))
+			options.splitStaysLeft = json_boolean_value(j);
+	}
+
+	// Splice markers: applied once the reel has loaded (on the worker).
+	if (!json_object_get(rootJ, "markers") && !json_object_get(rootJ, "length"))
+		return; // nothing about the reel itself (e.g. a preset)
 	savedMarkers.clear();
-	json_t* markersJ = json_object_get(rootJ, "markers");
-	if (markersJ) {
+	double scale = 1.0;
+	if (json_t* rateJ = json_object_get(rootJ, "sampleRate")) {
+		int rate = (int) json_integer_value(rateJ);
+		if (rate > 0)
+			scale = (double) ReelBuffer::RATE / rate; // older patches stored engine-rate frames
+	}
+	if (json_t* markersJ = json_object_get(rootJ, "markers")) {
 		size_t i;
 		json_t* v;
 		json_array_foreach(markersJ, i, v)
-			savedMarkers.push_back((int) json_integer_value(v));
+			savedMarkers.push_back((int) std::llround(json_integer_value(v) * scale));
 	}
-	hasSavedMarkers = !savedMarkers.empty();
+	json_t* selectedJ = json_object_get(rootJ, "selected");
+	savedSelected = selectedJ ? (int) json_integer_value(selectedJ) : 0;
+	json_t* lengthJ = json_object_get(rootJ, "length");
+	savedLength = lengthJ ? (int) std::llround(json_integer_value(lengthJ) * scale) : -1;
+	hasSavedJson = true;
 
-	ReelState* s = currentState.load();
-	if (s) {
-		json_t* selectedJ = json_object_get(rootJ, "selected");
-		if (selectedJ)
-			s->splices.selected = (int) json_integer_value(selectedJ);
-		applySavedMarkers();
-		engine.currentSplice = s->splices.clampIndex(s->splices.selected);
-		engine.pendingSplice = engine.currentSplice;
-		engine.sourcePos = (float) s->splices.spliceStart(engine.currentSplice, s->reel.lengthFrames);
-		engine.lastGeneStart = engine.sourcePos;
-		engine.launchTimer = 0.0;
-	}
-
-	if (!embedAudio && s && s->reel.lengthFrames <= 0) {
-		std::string path = reelPath;
-		if (path.empty() && activeReelSlot >= 0 && activeReelSlot < (int) reelPaths.size())
-			path = reelPaths[activeReelSlot];
-		if (!path.empty()) {
-			std::string error;
-			if (!loadReelFromPath(path, error, false))
-				WARN("Reelweave: could not load referenced reel: %s", error.c_str());
+	if (added) {
+		// Preset load / undo on a live module.
+		Job job;
+		job.applyJson = true;
+		std::string path;
+		{
+			std::lock_guard<std::mutex> lock(configMutex);
+			path = reelPath;
 		}
+		if (!embedAudio && !path.empty()) {
+			job.type = Job::LOAD_FILE;
+			job.path = path;
+		}
+		else {
+			job.type = Job::APPLY_MARKERS;
+		}
+		postJob(job);
 	}
 }
 
-void Reelweave::publishSnapshot(const TapeIO& in, const TapeIO& out) {
+// ---------------------------------------------------------------- audio
+
+void Reelweave::publishSnapshot(const TapeIO& out) {
+	snapshotSeq.fetch_add(1, std::memory_order_acq_rel);
 	int old = snapshotIndex.load(std::memory_order_relaxed);
 	int next = 1 - old;
 	UiSnapshot& s = snapshots[next];
-	s.splice = engine.status.splice;
-	s.spliceCount = engine.status.spliceCount;
-	s.playhead = engine.status.playhead;
-	s.geneStart = engine.status.geneStart;
-	s.geneLength = engine.status.geneLength;
-	s.speed = engine.status.speed;
-	s.cvOut = engine.follower.value;
-	s.recording = engine.status.recording;
-	s.playing = engine.status.playing;
-	s.armed = engine.status.recordArmed;
-	s.clockConnected = engine.status.clockConnected;
-	s.inputOnly = inputOnly;
-	s.activeVoices = engine.status.activeVoices;
+	const TapeStatus& st = engine.status;
+	s.splice = st.splice;
+	s.spliceCount = st.spliceCount;
+	s.playhead = st.playhead;
+	s.geneStart = st.geneStart;
+	s.geneLength = st.geneLength;
+	s.speed = st.speed;
+	s.morphDensity = st.morphDensity;
+	s.cvOut = engine.cvOut;
+	s.recording = st.recording;
+	s.playing = st.playing;
+	s.armed = st.recordArmed;
+	s.clockConnected = st.clockConnected;
+	s.inputOnly = st.inputOnly;
+	s.activeVoices = st.activeVoices;
 	s.inputGainStep = inputGainStep;
-	s.reelMode = engine.status.reelMode;
-	s.reelSelect = engine.status.reelSelect;
-	s.reelBankCount = engine.status.reelBankCount;
-	s.activeReelSlot = engine.status.activeReelSlot;
-	s.timeStretch = engine.status.timeStretch;
-	s.stretchFactor = engine.status.stretchFactor;
-	s.inputGainCycleRequest = engine.status.inputGainCycleRequest;
-	s.reelDeleteRequest = engine.status.reelDeleteRequest;
+	s.seamMs = seamMs;
+	s.reelMode = st.reelMode;
+	s.reelSelect = st.reelSelect;
+	s.reelBankCount = st.reelBankCount;
+	s.activeReelSlot = activeSlotAtomic.load();
+	s.timeStretch = st.timeStretch;
+	s.stretchFactor = st.stretchFactor;
+	s.busy = isBusy();
+	s.reelFull = st.reelFull;
+	s.deleteLocked = st.deleteLocked;
+	s.folderMode = !folderPath.empty();
 	s.audioL = out.audioL;
 	s.audioR = out.audioR;
-	(void) in;
 	snapshotIndex.store(next, std::memory_order_release);
+	snapshotSeq.fetch_add(1, std::memory_order_release);
 }
 
 void Reelweave::process(const ProcessArgs& args) {
-	ReelState* p = pendingState.exchange(nullptr);
-	if (p) {
-		ReelState* old = currentState.exchange(p);
-		if (old && old != p) {
+	// Adopt a freshly loaded/edited reel. The outgoing one goes to a retire slot
+	// for the worker to free; it is never dropped or freed here.
+	if (!heldPending)
+		heldPending = pendingState.exchange(nullptr);
+	if (heldPending) {
+		ReelState* old = currentState.load();
+		bool placed = old == nullptr;
+		for (int i = 0; i < RETIRE_SLOTS && !placed; ++i) {
 			ReelState* expected = nullptr;
-			if (!retiredState.compare_exchange_strong(expected, old))
-				; // Extremely rapid loads can leave one old state for the destructor.
+			if (retired[i].compare_exchange_strong(expected, old))
+				placed = true;
+		}
+		if (placed) {
+			currentState.store(heldPending);
+			heldPending = nullptr;
 		}
 	}
+	if (forceExitReelMode.exchange(false))
+		engine.reelMode = false;
 
 	ReelState* s = currentState.load();
 	if (s != engine.state)
@@ -549,62 +1135,105 @@ void Reelweave::process(const ProcessArgs& args) {
 	c.playConnected = inputs[PLAY_INPUT].isConnected();
 	c.clockConnected = inputs[CLOCK_INPUT].isConnected();
 
-	c.sosCv = inputs[SOS_CV_INPUT].getVoltage();
-	c.geneCv = inputs[GENE_CV_INPUT].getVoltage();
-	c.variCv = inputs[VARI_CV_INPUT].getVoltage();
-	c.morphCv = inputs[MORPH_CV_INPUT].getVoltage();
-	c.slideCv = inputs[SLIDE_CV_INPUT].getVoltage();
-	c.organizeCv = inputs[ORGANIZE_CV_INPUT].getVoltage();
+	c.sosCv = inputs[SOS_CV_INPUT].getVoltageSum();
+	c.geneCv = inputs[GENE_CV_INPUT].getVoltageSum();
+	c.variCv = inputs[VARI_CV_INPUT].getVoltageSum();
+	c.morphCv = inputs[MORPH_CV_INPUT].getVoltageSum();
+	c.slideCv = inputs[SLIDE_CV_INPUT].getVoltageSum();
+	c.organizeCv = inputs[ORGANIZE_CV_INPUT].getVoltageSum();
 
 	c.recButton = params[REC_BUTTON_PARAM].getValue() > 0.5f;
 	c.spliceButton = params[SPLICE_BUTTON_PARAM].getValue() > 0.5f;
 	c.shiftButton = params[SHIFT_BUTTON_PARAM].getValue() > 0.5f;
 
-	c.clockGate = clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f);
-	c.recGate = recTrigger.process(inputs[REC_INPUT].getVoltage(), 0.1f, 1.f);
-	c.spliceGate = spliceTrigger.process(inputs[SPLICE_INPUT].getVoltage(), 0.1f, 1.f);
-	c.shiftGate = shiftTrigger.process(inputs[SHIFT_INPUT].getVoltage(), 0.1f, 1.f);
-
-	if (inputs[PLAY_INPUT].isConnected())
-		c.playGate = playTrigger.process(inputs[PLAY_INPUT].getVoltage(), 0.1f, 1.f);
-	else
-		c.playGate = true;
+	// Gate inputs: levels with 1.0 / 2.5 V hysteresis; the engine finds edges.
+	clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 1.f, 2.5f);
+	recTrigger.process(inputs[REC_INPUT].getVoltage(), 1.f, 2.5f);
+	spliceTrigger.process(inputs[SPLICE_INPUT].getVoltage(), 1.f, 2.5f);
+	shiftTrigger.process(inputs[SHIFT_INPUT].getVoltage(), 1.f, 2.5f);
+	playTrigger.process(inputs[PLAY_INPUT].getVoltage(), 1.f, 2.5f);
+	c.clockGate = clockTrigger.isHigh();
+	c.recGate = inputs[REC_INPUT].isConnected() && recTrigger.isHigh();
+	c.spliceGate = inputs[SPLICE_INPUT].isConnected() && spliceTrigger.isHigh();
+	c.shiftGate = inputs[SHIFT_INPUT].isConnected() && shiftTrigger.isHigh();
+	c.playGate = !c.playConnected || playTrigger.isHigh();
 
 	c.inputGainDb = inputGainDb();
 	c.inputOnly = inputOnly;
+	c.busy = isBusy();
 	engine.fadeSeconds = seamMs * 0.001f;
+	engine.opt = options;
 	c.reelBankCount = bankCount.load();
 	c.activeReelSlot = activeSlotAtomic.load();
 
 	TapeIO in;
-	in.audioL = inputs[AUDIO_L_INPUT].getVoltageSum() / 5.f;
-	if (inputs[AUDIO_R_INPUT].isConnected())
-		in.audioR = inputs[AUDIO_R_INPUT].getVoltageSum() / 5.f;
-	else
-		in.audioR = in.audioL;
+	bool lConn = inputs[AUDIO_L_INPUT].isConnected();
+	bool rConn = inputs[AUDIO_R_INPUT].isConnected();
+	if (options.pmin == 1 && !lConn && rConn) {
+		// pmin: the right input modulates the play position instead of being audio.
+		c.positionCv = inputs[AUDIO_R_INPUT].getVoltageSum();
+	}
+	else {
+		in.audioL = inputs[AUDIO_L_INPUT].getVoltageSum() / 5.f;
+		in.audioR = rConn ? inputs[AUDIO_R_INPUT].getVoltageSum() / 5.f : in.audioL;
+		if (!lConn && rConn)
+			in.audioL = in.audioR;
+	}
 
 	TapeIO out;
 	engine.process(c, in, out, args.sampleTime);
 
-	uint32_t gainRequest = engine.status.inputGainCycleRequest;
-	if (gainRequest != lastGainCycleRequest) {
-		lastGainCycleRequest = gainRequest;
-		cycleInputGain();
+	// Requests for the worker.
+	const TapeStatus& st = engine.status;
+	if (st.heavyRequest != lastHeavySeen) {
+		lastHeavySeen = st.heavyRequest;
+		heavyReqType.store(st.heavyType);
+		heavyReqSplice.store(st.heavySplice);
+		heavyReqSeq.fetch_add(1);
+	}
+	reelModeAtomic.store(st.reelMode);
+	reelSelectAtomic.store(st.reelSelect);
+	if (st.reelDeleteRequest != lastReelDeleteSeen) {
+		lastReelDeleteSeen = st.reelDeleteRequest;
+		reelDeleteSeq.fetch_add(1);
+	}
+	if (st.inputGainCycleRequest != lastGainCycleRequest) {
+		lastGainCycleRequest = st.inputGainCycleRequest;
+		inputGainStep = (inputGainStep + 1) % 4;
 	}
 
-	outputs[AUDIO_L_OUTPUT].setVoltage(std::max(-11.5f, std::min(11.5f, out.audioL * 5.f)));
-	outputs[AUDIO_R_OUTPUT].setVoltage(std::max(-11.5f, std::min(11.5f, out.audioR * 5.f)));
-	outputs[CV_OUTPUT].setVoltage(std::max(0.f, std::min(8.f, engine.follower.value * 8.f)));
-	outputs[EOSG_OUTPUT].setVoltage(engine.eosgTimer > 0.f ? 10.f : 0.f);
+	outputs[AUDIO_L_OUTPUT].setVoltage(out.audioL * 5.f);
+	outputs[AUDIO_R_OUTPUT].setVoltage(out.audioR * 5.f);
+	outputs[CV_OUTPUT].setVoltage(clamp(engine.cvOut, 0.f, 8.f));
+	bool eosg = engine.eosgTimer > 0.f && engine.eosgGap <= 0.f;
+	outputs[EOSG_OUTPUT].setVoltage(eosg ? 10.f : 0.f);
+	if (eosg)
+		splicePulse = 0.05f;
 
-	float recLight = engine.status.recording ? 1.f : (engine.status.recordArmed ? 0.5f + 0.5f * std::sin(args.frame * 0.08f) : 0.f);
-	lights[REC_LIGHT].setBrightness(recLight);
-	lights[SPLICE_LIGHT].setBrightness(engine.eosgTimer > 0.f ? 1.f : 0.f);
-	lights[SHIFT_LIGHT].setBrightness(inputs[CLOCK_INPUT].isConnected() ? 0.35f : 0.f);
-	displayL = out.audioL;
-	displayR = out.audioR;
+	if (++lightCounter >= 32) {
+		float lt = args.sampleTime * 32.f;
+		lightCounter = 0;
+		flashTime += lt;
+		if (flashTime > 1000.f)
+			flashTime -= 1000.f;
+		auto flash = [&](float hz) { return std::fmod(flashTime * hz, 1.f) < 0.5f ? 1.f : 0.f; };
+		float rec = 0.f;
+		if (st.reelFull)
+			rec = flash(8.f);
+		else if (st.recording)
+			rec = 1.f;
+		else if (st.recordArmed)
+			rec = flash(3.5f);
+		lights[REC_LIGHT].setBrightness(rec);
+		splicePulse = std::max(0.f, splicePulse - lt);
+		lights[SPLICE_LIGHT].setBrightness(splicePulse > 0.f ? 1.f : 0.f);
+		lights[SHIFT_LIGHT].setBrightness(c.busy ? flash(4.f) : (st.deleteLocked ? 0.25f : 0.f));
+	}
 
-	publishSnapshot(in, out);
+	if (++publishCounter >= 32) {
+		publishCounter = 0;
+		publishSnapshot(out);
+	}
 }
 
 Model* modelReelweave = createModel<Reelweave, ReelweaveWidget>("Reelweave");

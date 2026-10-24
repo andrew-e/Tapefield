@@ -1,7 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <rack.hpp>
@@ -19,6 +23,7 @@ struct UiSnapshot {
 	float geneStart = 0.f;
 	float geneLength = 1.f;
 	float speed = 0.f;
+	float morphDensity = 1.f;
 	float cvOut = 0.f;
 	bool recording = false;
 	bool playing = true;
@@ -34,8 +39,10 @@ struct UiSnapshot {
 	int activeReelSlot = 0;
 	bool timeStretch = false;
 	float stretchFactor = 1.f;
-	uint32_t inputGainCycleRequest = 0;
-	uint32_t reelDeleteRequest = 0;
+	bool busy = false;
+	bool reelFull = false;
+	bool deleteLocked = false;
+	bool folderMode = false;
 	float audioL = 0.f;
 	float audioR = 0.f;
 };
@@ -90,19 +97,83 @@ struct Reelweave : Module {
 		NUM_LIGHTS
 	};
 
+	// ---- Worker jobs (UI/main thread -> worker).
+	struct Job {
+		enum Type {
+			LOAD_FILE,       // load path; optionally apply saved JSON markers
+			EXPORT_FILE,     // write the current reel to path
+			CLEAR_REEL,      // replace with an empty reel
+			APPLY_MARKERS,   // copy the current reel with JSON markers applied
+			SET_FOLDER,      // scan a reel folder and load its first reel
+			LOAD_SLOT,       // switch to a bank/folder slot (saving the outgoing reel)
+			DELETE_SLOT,     // remove a bank/folder slot
+		};
+		Type type = LOAD_FILE;
+		std::string path;
+		bool applyJson = false;
+		bool addToBank = false;
+		bool patchReel = false; // the loaded reel belongs to the patch, not a file
+		int slot = -1;
+	};
+
+	static constexpr int RETIRE_SLOTS = 8;
+
 	TapeEngine engine;
+	TapeOptions options;
 
 	std::atomic<ReelState*> currentState{nullptr};
 	std::atomic<ReelState*> pendingState{nullptr};
-	std::atomic<ReelState*> retiredState{nullptr};
+	std::atomic<ReelState*> retired[RETIRE_SLOTS];
+	ReelState* heldPending = nullptr; // audio thread: a pending state waiting for a free retire slot
+
+	// Worker.
+	std::thread worker;
+	std::mutex jobMutex;
+	std::condition_variable jobCv;
+	std::deque<Job> jobs;
+	std::atomic<bool> quit{false};
+	std::atomic<int> busyCount{0};
+	// Guards state lifetime for readers outside the audio thread (save, JSON, export).
+	std::mutex stateMutex;
+	// Guards the bank/folder configuration shared by UI and worker.
+	std::mutex configMutex;
+
+	// Audio thread -> worker requests.
+	std::atomic<uint32_t> heavyReqSeq{0};
+	std::atomic<uint32_t> heavyDoneSeq{0};
+	std::atomic<int> heavyReqType{0};
+	std::atomic<int> heavyReqSplice{0};
+	std::atomic<bool> reelModeAtomic{false};
+	std::atomic<int> reelSelectAtomic{0};
+	std::atomic<uint32_t> reelDeleteSeq{0};
+	std::atomic<bool> forceExitReelMode{false};
+	uint32_t lastHeavySeen = 0;
+	uint32_t lastReelDeleteSeen = 0;
+
+	// Worker-side reel-mode bookkeeping.
+	bool workerReelMode = false;
+	int workerLastSel = -1;
+	int workerLoadedSel = -1;
+	double workerSelTime = 0.0;
+	uint32_t workerDeleteSeen = 0;
+	uint32_t workerHeavySeen = 0;
 
 	UiSnapshot snapshots[2];
 	std::atomic<int> snapshotIndex{0};
+	std::atomic<uint32_t> snapshotSeq{0};
+	int publishCounter = 0;
+	int lightCounter = 0;
+	float splicePulse = 0.f;
+	float flashTime = 0.f;
 
+	// Persisted configuration.
 	std::vector<int> savedMarkers;
-	bool hasSavedMarkers = false;
+	int savedSelected = 0;
+	int savedLength = -1;
+	bool hasSavedJson = false;
 	std::string reelPath;
 	std::vector<std::string> reelPaths;
+	std::string folderPath;
 	int activeReelSlot = 0;
 	std::atomic<int> bankCount{0};
 	std::atomic<int> activeSlotAtomic{0};
@@ -111,15 +182,15 @@ struct Reelweave : Module {
 	bool inputOnly = false;
 	int inputGainStep = 1;
 	int seamMs = 4;
+	bool added = false;
+	std::string storageDir;
+	uint32_t lastSavedGeneration = 0xffffffffu;
 
 	dsp::SchmittTrigger clockTrigger;
 	dsp::SchmittTrigger playTrigger;
 	dsp::SchmittTrigger recTrigger;
 	dsp::SchmittTrigger spliceTrigger;
 	dsp::SchmittTrigger shiftTrigger;
-
-	float displayL = 0.f;
-	float displayR = 0.f;
 
 	Reelweave();
 	~Reelweave() override;
@@ -128,26 +199,43 @@ struct Reelweave : Module {
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 	void onAdd(const AddEvent& e) override;
+	void onRemove(const RemoveEvent& e) override;
 	void onSave(const SaveEvent& e) override;
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
 	void onRandomize(const RandomizeEvent& e) override;
 
-	ReelState* makeEmptyState(int sampleRate);
-	bool loadReelFromPath(const std::string& path, std::string& error, bool addToBank = true);
-	bool saveReelToPath(const std::string& path, std::string& error);
-	void clearReel();
-	void addReelToBank(const std::string& path);
-	void updateBankAtomics();
-	void previewReelSlot(int index);
-	void commitReelSlot(int index);
-	void deleteReelSlot(int index);
-	void cycleInputGain();
-	void unloadRetired();
-	void publishSnapshot(const TapeIO& in, const TapeIO& out);
-	void applySavedMarkers();
-
+	// Called from the UI thread.
+	void postJob(const Job& job);
+	void requestLoad(const std::string& path);
+	void requestExport(const std::string& path);
+	void requestClear();
+	void requestFolder(const std::string& path);
+	void requestSlot(int slot);
+	void writeOptionsFile();
+	bool isBusy() const;
 	float inputGainDb() const;
+
+private:
+	static ReelState* makeEmptyState();
+	void workerLoop();
+	void runJob(const Job& job);
+	void pollAudioRequests();
+	void publish(ReelState* s, bool clean = true);
+	void drainRetired();
+	bool snapshotMarkers(ReelState* s, std::vector<int>& markers, int& length, int& selected);
+	bool saveStateToFile(ReelState* s, const std::string& path, std::string& error);
+	bool saveIfDirtyLocked(ReelState* s);
+	ReelState* copyState(ReelState* s);
+	ReelState* loadFileState(const std::string& path, std::string& error);
+	void applyJsonMarkers(ReelState* s);
+	std::vector<std::string> scanFolder(const std::string& dir);
+	std::string newFolderReelPath();
+	void readOptionsFile(const std::string& dir);
+	void switchToSlot(int slot, bool saveOutgoing, bool commitNew);
+	void deleteSlot(int slot);
+	void publishSnapshot(const TapeIO& out);
+	void updateBankAtomics();
 };
 
 } // namespace tapefield

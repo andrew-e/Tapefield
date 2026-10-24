@@ -1,6 +1,6 @@
 {
   "plugin": "Tapefield",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "model": "Mimeoweave",
   "params": [
     {
@@ -21,11 +21,11 @@
     },
     {
       "id": 4,
-      "value": 0.75
+      "value": 0.8
     },
     {
       "id": 5,
-      "value": 1.0
+      "value": 0.0
     },
     {
       "id": 6,
@@ -58,6 +58,7 @@
     "flip": false,
     "skew": false,
     "pingPong": false,
-    "swap": false
+    "swap": false,
+    "version": 2
   }
 }

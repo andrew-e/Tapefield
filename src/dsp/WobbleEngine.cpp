@@ -7,50 +7,79 @@ namespace tapefield {
 namespace {
 constexpr float PI = 3.14159265358979323846f;
 
-float expMap(float x, float lo, float hi) {
-	x = std::max(0.f, std::min(1.f, x));
-	return lo * std::pow(hi / lo, x);
+// Calibration constants. These are starting points derived from the circuit
+// topology and component data; see dev/calibration.md.
+constexpr float kKnobCurrentRange = 2400.f; // knob spans 1..2400 -> 1/60 Hz .. 40 Hz
+constexpr float kCvCurrent = 9600.f;        // +8 V x full amount adds 160 Hz
+constexpr float kVactrolOn = 0.0025f;       // s, LED-current rise
+constexpr float kVactrolOff = 0.035f;       // s, LED-current fall
+constexpr float kSmoothRatio = 0.3f;        // Smooth cutoff / clock-control rate
+constexpr float kSmoothQ = 0.55f;
+constexpr float kVcoMinHz = 30.f;
+constexpr float kVcoHzPerVolt = 200.f;
+constexpr float kRangeBase = 0.6f;          // Wobble oscillator range at Stepped = 0 V
+constexpr float kRangePerVolt = 0.08f;      // ...per volt of Stepped
+constexpr float kSteerToOsc = 0.5f;         // Steer volts into the Smooth oscillator
+constexpr float kSteerToCv = 0.1f;          // Steer volts added to the Wobble CV
+constexpr float kDroopVoltsPerSecond = 0.002f;
+constexpr float kAnalogNoise = 0.02f;       // V RMS on the sampled waveform
+constexpr float kSharkPeak = 0.75f;         // fraction of the cycle spent rising
+constexpr float kSharkCurve = 3.f;
+constexpr int kControlInterval = 16;
+
+float tri(float p) {
+	return p < 0.5f ? 2.f * p : 2.f - 2.f * p;
 }
 
-float softClip(float x) {
-	if (x > 0.95f)
-		return 0.95f + 0.05f * std::tanh((x - 0.95f) * 8.f);
-	if (x < -0.95f)
-		return -0.95f - 0.05f * std::tanh((-x - 0.95f) * 8.f);
-	return x;
+float shark(float p) {
+	static const float norm = 1.f / (1.f - std::exp(-kSharkCurve));
+	if (p < kSharkPeak)
+		return (1.f - std::exp(-kSharkCurve * p / kSharkPeak)) * norm;
+	float q = (p - kSharkPeak) / (1.f - kSharkPeak);
+	return (1.f - q) * (1.f - q);
 }
 } // namespace
 
-void WobbleEngine::prepare(float rate) {
+void WobbleEngine::setSampleRate(float rate) {
 	sampleRate = std::max(1000.f, rate);
-	reset();
+	dt = 1.f / sampleRate;
+	vactrolOnCoeff = 1.f - std::exp(-dt / kVactrolOn);
+	vactrolOffCoeff = 1.f - std::exp(-dt / kVactrolOff);
+	samplePulseCoeff = std::exp(-dt / 0.035f);
+	svfK = 1.f / kSmoothQ;
+	controlCounter = 0;
 }
 
 void WobbleEngine::reset() {
+	ldrG = 1.f;
 	clockPhase = 0.f;
+	clockHz = 1.f / 60.f;
 	clockHigh = false;
 	internalTick = false;
-	extPrev = false;
+	extState = false;
 	disturbPrev = false;
 	frozen = false;
-	stepped = 0.f;
-	smooth = 0.f;
-	woggle = 0.f;
-	woggleVel = 0.f;
-	noise = 0.f;
-	noiseLow = 0.f;
-	noiseMid = 0.f;
-	smoothVcoPhase = 0.f;
-	woggleVcoPhase = 0.f;
-	shark = 0.f;
-	square = 0.f;
-	rng = 0x9e3779b9u ^ (uint32_t) (sampleRate * 13.f);
-	burstRemaining = 0;
+	inflState = false;
+	inflPrev = 0.f;
+	stepped = 5.f;
+	s1 = 0.f;
+	s2 = 5.f;
+	smooth = 5.f;
+	phS = 0.f;
+	phW = 0.25f;
+	vc = 5.f;
+	vloop = 5.f;
+	up = dn = false;
+	refPrev = false;
+	squareBlep = Blep();
+	ringBlep = Blep();
+	squareLevel = 1.f;
+	ringLevel = -1.f;
+	burstEnable = false;
 	burstGate = 0.f;
 	sampleCount = 0;
-	pitchPeriod = 0.f;
-	lastInfluence = 0.f;
-	pitchCv = 0.f;
+	controlCounter = 0;
+	samplePulse = 0.f;
 	status = WobbleStatus();
 }
 
@@ -61,14 +90,39 @@ float WobbleEngine::rand01() {
 	return (float) (rng & 0x00ffffffu) / 16777215.f;
 }
 
-void WobbleEngine::process(const WobbleControls& c, WobbleOutputs& out) {
-	const float dt = 1.f / sampleRate;
-	const float speedCv = c.speedCvConnected ? std::max(0.f, std::min(8.f, c.speedCv)) : 8.f;
-	float speedNorm = clamp01(c.speed + (speedCv / 8.f) * c.speedAtten);
-	float rate = expMap(speedNorm, 1.f / 75.f, 200.f);
-	clockHz = rate;
+float WobbleEngine::gaussian() {
+	// Irwin-Hall approximation, unit variance.
+	float s = rand01() + rand01() + rand01() + rand01() - 2.f;
+	return s * 1.7320508f;
+}
 
-	clockPhase += rate * dt;
+void WobbleEngine::updateCoefficients(const WobbleControls& c) {
+	// Smooth: 2-pole TPT state-variable low-pass whose cutoff follows the
+	// clock *control* (the shared vactrol), not an external clock.
+	float fc = clampf(kSmoothRatio * ldrG / 60.f, 0.0005f, 0.2f * sampleRate);
+	svfG = std::tan(PI * fc * dt);
+	svfDen = 1.f / (1.f + svfK * svfG + svfG * svfG);
+
+	// Wobble loop: Wobble knob sets the lag-lead loop time, 20 ms .. 1 s.
+	float tauW = 0.02f * std::pow(50.f, clamp01(c.woggle));
+	loopCoeff = 1.f - std::exp(-dt / tauW);
+	leadRatio = 0.1f;
+}
+
+void WobbleEngine::process(const WobbleControls& c, WobbleOutputs& out) {
+	if (controlCounter <= 0) {
+		controlCounter = kControlInterval;
+		updateCoefficients(c);
+	}
+	controlCounter--;
+
+	// 1. Clock: knob and Speed CV sum as LED currents into one vactrol.
+	float iKnob = std::pow(kKnobCurrentRange, clamp01(c.speed));
+	float cvV = c.speedCvConnected ? clampf(c.speedCv, 0.f, 8.f) : 8.f;
+	float iLed = iKnob + kCvCurrent * (cvV / 8.f) * clamp01(c.speedAtten);
+	ldrG += (iLed - ldrG) * (iLed > ldrG ? vactrolOnCoeff : vactrolOffCoeff);
+	clockHz = ldrG / 60.f;
+	clockPhase += clockHz * dt;
 	internalTick = false;
 	if (clockPhase >= 1.f) {
 		clockPhase -= std::floor(clockPhase);
@@ -76,163 +130,220 @@ void WobbleEngine::process(const WobbleControls& c, WobbleOutputs& out) {
 	}
 	clockHigh = clockPhase < 0.5f;
 
-	// A small internal noise/chaos field. This is deliberately not a clean
-	// white-noise source: the low-frequency component gives the S&H its
-	// wandering, insect-like behavior.
-	float white = rand01() * 2.f - 1.f;
-	noiseLow += (white - noiseLow) * (1.f - std::exp(-2.f * PI * 70.f * dt));
-	noiseMid += (white - noiseMid) * (1.f - std::exp(-2.f * PI * 6.f * dt));
-	float chaos = 0.55f * noiseLow + 0.45f * noiseMid;
-	noise = clamp01(0.5f + 0.55f * softClip(chaos * 1.7f));
-
-	float egoNorm = clamp01(c.ego / 10.f);
-	float source = c.egoConnected
-		? (1.f - clamp01(c.egoId)) * egoNorm + clamp01(c.egoId) * noise
-		: noise * clamp01(c.egoId);
-
-	bool extHigh = c.externalClockConnected && c.externalClock > 1.f;
-	bool extRising = extHigh && !extPrev;
-	extPrev = extHigh;
+	// 2. External clock (Schmitt trigger) and Sample button.
+	bool extRising = false;
+	if (c.externalClockConnected) {
+		if (!extState && c.externalClock >= 1.f) {
+			extState = true;
+			extRising = true;
+		}
+		else if (extState && c.externalClock <= 0.4f) {
+			extState = false;
+		}
+	}
+	else {
+		extState = false;
+	}
 
 	bool disturbPress = c.disturb && !disturbPrev;
 	disturbPrev = c.disturb;
-	bool disturbHeld = c.disturb;
-	frozen = disturbHeld;
+	bool disturbHeld = c.disturb && !disturbPress;
+	frozen = c.disturb;
 
-	bool sampleTick = false;
-	float samplePulse = 0.f;
-	if (c.externalClockConnected)
-		sampleTick = extRising;
-	else
-		sampleTick = internalTick;
+	bool sampleTick = c.externalClockConnected ? extRising : internalTick;
 	if (disturbPress)
 		sampleTick = true;
 	else if (disturbHeld)
 		sampleTick = false;
 
+	// 3. Sample & hold with Spread as self-feedback clustering.
 	if (sampleTick) {
-		stepped = source;
+		float internal;
+		if (sampleSource == SOURCE_SMOOTH_OSC)
+			internal = 10.f * shark(phS);
+		else
+			internal = 10.f * tri(phW);
+		internal += kAnalogNoise * gaussian();
+		float id = clamp01(c.egoId);
+		float idEff = 0.003f + 0.997f * id; // never fully zero, so lock-ups stay escapable
+		float egoSrc = c.egoConnected ? clampf(c.ego, -10.f, 10.f) : stepped;
+		stepped = egoSrc + idEff * (internal - egoSrc);
 		sampleCount++;
 		samplePulse = 1.f;
 	}
 	else {
-		samplePulse *= std::exp(-dt / 0.035f);
+		samplePulse *= samplePulseCoeff;
 	}
 
-	// LF398 hold-capacitor droop; important at very slow clock rates.
-	if (!disturbHeld) {
-		float droopTau = 3.5f;
-		stepped *= std::exp(-dt / droopTau);
+	// Hold-capacitor leakage: millivolts per second, linear, also while held.
+	float droop = kDroopVoltsPerSecond * dt;
+	if (stepped > droop)
+		stepped -= droop;
+	else if (stepped < -droop)
+		stepped += droop;
+
+	// 4. Smooth.
+	{
+		float g = svfG;
+		float hp = (stepped - (svfK + g) * s1 - s2) * svfDen;
+		float bp = g * hp + s1;
+		s1 = g * hp + bp;
+		float lp = g * bp + s2;
+		s2 = g * bp + lp;
+		smooth = lp;
 	}
 
-	float lagTau = 2.2f * std::pow(0.008f, speedNorm);
-	lagTau = std::max(0.015f, std::min(2.2f, lagTau));
-	smooth += (stepped - smooth) * (1.f - std::exp(-dt / lagTau));
-
-	// Woggle: a damped second-order PLL/lag loop. At low Woggle settings it is
-	// underdamped and overshoots at step edges; at high settings it is slow
-	// and heavily damped.
-	float woggleNorm = clamp01(c.woggle);
-	float influenceNorm = clamp01(c.influence / 10.f);
-	float target = smooth;
+	// 5. Steer input: CV shifts the Smooth oscillator; its zero-crossings
+	// enter the phase detector and the ring modulator.
+	float inflV = c.influenceConnected ? clampf(c.influence, -10.f, 10.f) : 0.f;
+	bool inflFlip = false;
+	float inflD = 0.f;
 	if (c.influenceConnected) {
-		// With the external Ego path selected, an audio signal at Influence
-		// produces a rough frequency-to-voltage response.
-		if (c.egoConnected && c.egoId < 0.20f) {
-			if (lastInfluence <= 0.f && c.influence > 0.f) {
-				if (pitchPeriod > 0.f)
-					pitchCv = clamp01(std::log2(1.f + sampleRate / pitchPeriod) / 10.f);
-				pitchPeriod = 0.f;
-			}
-			pitchPeriod += dt;
-			target = 0.12f * smooth + 0.88f * clamp01(pitchCv + influenceNorm * 0.25f);
-		}
-		else {
-			target = smooth + (influenceNorm - 0.5f) * 0.08f;
+		bool nextState = inflState ? (inflV > -0.05f) : (inflV > 0.05f);
+		if (nextState != inflState) {
+			inflFlip = true;
+			float span = inflV - inflPrev;
+			inflD = (std::fabs(span) > 1e-6f) ? clamp01(inflV / span) : 0.f;
+			inflState = nextState;
 		}
 	}
-	lastInfluence = c.influence;
+	else {
+		inflState = false;
+	}
+	inflPrev = inflV;
 
-	float fast = 1.f - woggleNorm;
-	float wn = 2.f * PI * (1.2f + 10.f * fast);
-	float zeta = 0.07f + 1.55f * woggleNorm;
-	woggleVel += (wn * wn * (target - woggle) - 2.f * zeta * wn * woggleVel) * dt;
-	woggleVel = std::max(-40.f, std::min(40.f, woggleVel));
-	woggle += woggleVel * dt;
-	if (woggle < 0.f) { woggle = 0.f; woggleVel *= 0.2f; }
-	if (woggle > 1.f) { woggle = 1.f; woggleVel *= 0.2f; }
+	// 6. Oscillators (linear, 4046-like).
+	float fS = kVcoMinHz + kVcoHzPerVolt * clampf(smooth + kSteerToOsc * inflV, 0.f, 10.f);
+	float gW = kRangeBase + kRangePerVolt * clampf(stepped, 0.f, 10.f);
+	float fW = kVcoMinHz + kVcoHzPerVolt * gW * clampf(vloop, 0.f, 10.f);
+	float incS = std::min(0.45f, fS * dt);
+	float incW = std::min(0.45f, fW * dt);
 
-	// Audio VCOs. These are intentionally not 1V/oct; they are raw, coupled
-	// oscillators whose pitch follows the state of the random system.
-	float influenceAudio = c.influenceConnected ? c.influence / 5.f : 0.f;
-	float egoAudio = c.egoConnected ? c.ego / 5.f : 0.f;
-	float smoothFreq = 22.f * std::pow(2.f, 5.2f * speedNorm + 2.4f * clamp01(c.egoId) + 0.55f * influenceNorm + 0.35f * egoAudio);
-	float woggleFreq = 22.f * std::pow(2.f, 4.2f * (1.f - woggleNorm) + 1.4f * clamp01(c.egoId) + 0.8f * woggle + 0.55f * influenceNorm + 0.35f * influenceAudio);
-	smoothFreq = std::max(12.f, std::min(12000.f, smoothFreq));
-	woggleFreq = std::max(12.f, std::min(12000.f, woggleFreq));
+	bool sqSPrev = phS < 0.5f;
+	bool sqWPrev = phW < 0.5f;
+	bool wobbleRise = false;
+	float dS = 0.f, dW = 0.f;
+	phS += incS;
+	bool flipS = false;
+	if (phS >= 1.f) {
+		phS -= 1.f;
+		flipS = true;
+		dS = phS / incS;
+	}
+	else if (sqSPrev && phS >= 0.5f) {
+		flipS = true;
+		dS = (phS - 0.5f) / incS;
+	}
+	phW += incW;
+	bool flipW = false;
+	if (phW >= 1.f) {
+		phW -= 1.f;
+		flipW = true;
+		wobbleRise = true;
+		dW = phW / incW;
+	}
+	else if (sqWPrev && phW >= 0.5f) {
+		flipW = true;
+		dW = (phW - 0.5f) / incW;
+	}
+	bool sqS = phS < 0.5f;
+	bool sqW = phW < 0.5f;
 
-	smoothVcoPhase += smoothFreq * dt;
-	smoothVcoPhase -= std::floor(smoothVcoPhase);
-	woggleVcoPhase += woggleFreq * dt;
-	woggleVcoPhase -= std::floor(woggleVcoPhase);
-
-	// Sharktooth: a long rising fin and a short, steep falling edge.
-	float p = smoothVcoPhase;
-	if (p < 0.82f)
-		shark = 2.f * (p / 0.82f) - 1.f;
-	else
-		shark = 1.f - 2.f * ((p - 0.82f) / 0.18f);
-	shark = shark - 0.10f * std::sin(2.f * PI * p);
-	square = woggleVcoPhase < 0.5f ? 1.f : -1.f;
-
-	float ring = shark >= 0.f ? 1.f : -1.f;
-	ring *= square >= 0.f ? 1.f : -1.f;
-	if (c.influenceConnected)
-		ring *= influenceAudio >= 0.f ? 1.f : -1.f;
-
-	// Random gate burst. The probability and gate length are steered by the
-	// three CV states, but remain clock-quantized.
-	if ((internalTick || extRising) && !disturbHeld) {
-		if (burstRemaining > 0) {
-			burstRemaining--;
-			burstGate = 1.f;
+	// 7. Phase detector + lag-lead loop filter -> Wobble CV.
+	bool ref = sqS != inflState;
+	bool refRise = ref && !refPrev;
+	refPrev = ref;
+	if (detector == DETECTOR_XOR) {
+		float drive = (ref != sqW) ? 10.f : 0.f;
+		vc += (drive - vc) * loopCoeff;
+		vloop = vc + leadRatio * (drive - vc);
+	}
+	else {
+		if (refRise)
+			up = true;
+		if (wobbleRise)
+			dn = true;
+		if (up && dn)
+			up = dn = false;
+		if (up || dn) {
+			float drive = up ? 10.f : 0.f;
+			vc += (drive - vc) * loopCoeff;
+			vloop = vc + leadRatio * (drive - vc);
 		}
 		else {
-			float pGate = 0.08f + 0.42f * clamp01((stepped + smooth + woggle) / 3.f);
-			if (rand01() < pGate) {
-				burstRemaining = 1 + (rand01() < 0.45f ? 1 : 0);
-				burstGate = 1.f;
-			}
-			else {
-				burstGate = 0.f;
-			}
+			vloop = vc;
 		}
 	}
-	if (disturbHeld)
-		burstGate = burstGate > 0.5f ? 1.f : 0.f;
+	vc = clampf(vc, 0.f, 10.f);
+	float woggleOut = clampf(vc + kSteerToCv * inflV, 0.f, 10.f);
 
-	out.smoothVco = shark * 5.f;
-	out.ringMod = ring * 5.f;
-	out.woggleVco = square * 5.f;
-	out.steppedCv = stepped * 10.f;
-	out.smoothCv = smooth * 10.f;
-	out.woggleCv = clamp01(woggle + (c.influenceConnected ? influenceNorm * 0.10f : 0.f)) * 10.f;
+	// 8. Audio outputs, band-limited on every hard edge.
+	float squareNaive = sqW ? 1.f : -1.f;
+	if (flipW)
+		squareBlep.edge(squareNaive - squareLevel, dW);
+	squareLevel = squareNaive;
+
+	// Ring = XOR of both squares and the Steer comparator. Edges are applied
+	// in time order (largest elapsed fraction first) so the deltas carry the
+	// right sign when two edges land in the same sample.
+	float edgeD[3];
+	int edges = 0;
+	if (flipS)
+		edgeD[edges++] = dS;
+	if (flipW)
+		edgeD[edges++] = dW;
+	if (inflFlip)
+		edgeD[edges++] = inflD;
+	std::sort(edgeD, edgeD + edges, [](float a, float b) { return a > b; });
+	float ringNow = ringLevel;
+	for (int k = 0; k < edges; ++k) {
+		ringBlep.edge(-2.f * ringNow, edgeD[k]);
+		ringNow = -ringNow;
+	}
+	float ringNaive = ((sqS != sqW) != inflState) ? 1.f : -1.f;
+	ringLevel = ringNaive;
+
+	float squareOut = squareBlep.process(squareNaive);
+	float ringOut = ringBlep.process(ringNaive);
+	float sharkOut = 2.f * shark(phS) - 1.f;
+
+	// 9. Burst: random gates synced to the internal clock.
+	if (internalTick && !frozen) {
+		if (burstRule == BURST_RUNS) {
+			if (burstEnable)
+				burstEnable = rand01() >= 0.35f;
+			else
+				burstEnable = rand01() < 0.15f + 0.05f * clampf(stepped, 0.f, 10.f);
+		}
+		else {
+			burstEnable = woggleOut > smooth + 0.05f;
+		}
+	}
+	burstGate = (burstEnable && clockHigh) ? 1.f : 0.f;
+
+	out.smoothVco = sharkOut * 5.f;
+	out.ringMod = ringOut * 5.f;
+	out.woggleVco = squareOut * 5.f;
+	out.steppedCv = clampf(stepped, -10.f, 10.f);
+	out.smoothCv = clampf(smooth, -10.f, 10.f);
+	out.woggleCv = woggleOut;
 	out.burst = burstGate * 10.f;
 	out.clock = clockHigh ? 10.f : 0.f;
 
 	status.egoId = c.egoId;
 	status.woggle = c.woggle;
-	status.speed = speedNorm;
-	status.clockHz = rate;
-	status.stepped = stepped;
-	status.smooth = smooth;
-	status.woggleCv = woggle;
+	status.speed = c.speed;
+	status.clockHz = clockHz;
+	status.stepped = stepped * 0.1f;
+	status.smooth = smooth * 0.1f;
+	status.woggleCv = woggleOut * 0.1f;
 	status.burstGate = burstGate;
 	status.clockHigh = clockHigh;
-	status.extClockHigh = extHigh;
+	status.extClockHigh = extState;
 	status.sampleTick = sampleTick;
 	status.samplePulse = samplePulse;
-	status.frozen = disturbHeld;
+	status.frozen = frozen;
+	status.locked = std::fabs(fW - fS) < 1.f;
 	status.sampleCount = sampleCount;
 }
 

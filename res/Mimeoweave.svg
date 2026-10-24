@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="380" viewBox="0 0 240 380">
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="380" viewBox="0 0 270 380">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#101a22"/>
@@ -14,11 +14,12 @@
       <circle cx="1" cy="1" r="0.45" fill="#2a4c52" opacity="0.3"/>
     </pattern>
   </defs>
-  <rect width="240" height="380" fill="url(#bg)"/>
-  <rect width="240" height="380" fill="url(#glow)"/>
-  <rect width="240" height="380" fill="url(#dots)" opacity="0.4"/>
-  <rect x="2" y="2" width="236" height="376" rx="4" fill="none" stroke="#b87945" stroke-width="1.2" opacity="0.85"/>
-  <rect x="6" y="6" width="228" height="368" rx="2" fill="none" stroke="#2c565b" stroke-width="0.7"/>
+  <rect width="270" height="380" fill="url(#bg)"/>
+  <rect width="270" height="380" fill="url(#glow)"/>
+  <rect width="270" height="380" fill="url(#dots)" opacity="0.4"/>
+  <rect x="2" y="2" width="266" height="376" rx="4" fill="none" stroke="#b87945" stroke-width="1.2" opacity="0.85"/>
+  <rect x="6" y="6" width="258" height="368" rx="2" fill="none" stroke="#2c565b" stroke-width="0.7"/>
+  <g transform="translate(15,0)">
 
   <!-- repeating copy / nested windows -->
   <g opacity="0.33" fill="none" stroke="#4b7a7b" stroke-width="0.7">
@@ -39,10 +40,11 @@
     <path d="M14 240 C50 220, 80 260, 118 240 S180 220, 228 240" stroke-width="0.7"/>
   </g>
 
-  <!-- halo diffusion rings -->
+  <!-- diffusion rings -->
   <g opacity="0.3" fill="none" stroke="#4bc8b8">
     <circle cx="204" cy="96" r="13"/>
     <circle cx="204" cy="96" r="20" stroke-dasharray="2 4"/>
     <circle cx="204" cy="96" r="27" stroke-dasharray="1 6"/>
+  </g>
   </g>
 </svg>

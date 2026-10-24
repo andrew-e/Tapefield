@@ -6,38 +6,45 @@
 namespace tapefield {
 
 /**
- * Panel taper inspired by the hardware layout: stop at center, unity forward
- * near 2:30, unity reverse near 9:30, and asymmetric endpoints.
- * The exact hardware taper is not public, so these constants are isolated here
- * for later calibration.
+ * Vari-Speed knob taper, defined in true panel degrees (Rack knobs sweep
+ * +-0.83 pi = +-149.4 degrees). Centre stops, unity sits 75 degrees either side
+ * (about 2:30 forward and 9:30 reverse), speed rises monotonically towards both
+ * ends: about 26 semitones below unity next to the stop and an octave above
+ * unity at full travel, so full counterclockwise is a fast (2x) reverse.
  */
 struct VariSpeedMap {
-	static float knobToSpeed(float x) {
+	static constexpr float HALF_DEG = 149.4f;
+	static constexpr float UNITY_DEG = 75.f;
+	static constexpr float DEAD_DEG = 2.f;
+	static constexpr float RAMP_DEG = 4.f;
+
+	// Knob position of forward unity speed.
+	static float unityForward() {
+		return 0.5f + UNITY_DEG / (2.f * HALF_DEG);
+	}
+	static float unityReverse() {
+		return 0.5f - UNITY_DEG / (2.f * HALF_DEG);
+	}
+
+	/** mode 0/1: bidirectional (1 = CV is 1 V/oct); mode 2: forward only. */
+	static float knobToSpeed(float x, int mode = 0) {
 		x = std::max(0.f, std::min(1.f, x));
-		const float center = 0.5f;
-		// The panel arc spans 270 degrees (7:30 to 4:30). Unity is marked
-		// around 2:30 forward and 9:30 reverse, i.e. 75 degrees from center.
-		const float unityFwd = 0.5f + 75.f / 270.f;
-		const float unityRev = 0.5f - 75.f / 270.f;
-
-		if (x >= center) {
-			if (x >= unityFwd) {
-				float t = (x - unityFwd) / (1.f - unityFwd);
-				return std::pow(2.f, t);
-			}
-			float t = (x - center) / (unityFwd - center);
-			return t * t;
+		if (mode == 2) {
+			// Forward only: stop at full counterclockwise, finer low speeds.
+			if (x < 0.005f)
+				return 0.f;
+			float st = -26.f + 38.f * (x - 0.005f) / 0.995f;
+			float s = std::exp2(st / 12.f);
+			return s * std::min(1.f, (x - 0.005f) / 0.01f);
 		}
-
-		if (x >= unityRev) {
-			float t = (center - x) / (center - unityRev);
-			return -(t * t);
-		}
-
-		// Beyond unity reverse the tape slows down. Full CCW is about
-		// 26 semitones below unity, not a faster reverse.
-		float t = (unityRev - x) / unityRev;
-		return -std::pow(2.f, -t * (26.f / 12.f));
+		float th = (x - 0.5f) * 2.f * HALF_DEG;
+		float a = std::fabs(th);
+		if (a < DEAD_DEG)
+			return 0.f;
+		float st = (a <= UNITY_DEG) ? -26.f * (UNITY_DEG - a) / (UNITY_DEG - DEAD_DEG)
+		                            : 12.f * (a - UNITY_DEG) / (HALF_DEG - UNITY_DEG);
+		float s = std::exp2(st / 12.f) * std::min(1.f, (a - DEAD_DEG) / RAMP_DEG);
+		return th < 0.f ? -s : s;
 	}
 
 	static float speedToSemitones(float speed) {

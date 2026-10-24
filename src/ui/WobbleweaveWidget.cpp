@@ -25,24 +25,24 @@ struct PanelLabels : Widget {
 		nvgText(args.vg, mm2px(6.2f), mm2px(7.8f), "WOBBLEWEAVE", NULL);
 		nvgFillColor(args.vg, nvgRGB(0xe8, 0xc9, 0x7a));
 		nvgFontSize(args.vg, mm2px(1.9f));
-		nvgText(args.vg, mm2px(6.2f), mm2px(11.2f), "RANDOM VOLTAGE / ID MONSTER", NULL);
+		nvgText(args.vg, mm2px(6.2f), mm2px(11.2f), "CHAOTIC RANDOM VOLTAGES", NULL);
 
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgFillColor(args.vg, nvgRGB(0xc8, 0xd6, 0xd6));
 		nvgFontSize(args.vg, mm2px(1.85f));
 		nvgText(args.vg, mm2px(9.f), mm2px(14.2f), "SMOOTH", NULL);
 		nvgText(args.vg, mm2px(30.f), mm2px(14.2f), "RING", NULL);
-		nvgText(args.vg, mm2px(51.f), mm2px(14.2f), "WOGGLE", NULL);
+		nvgText(args.vg, mm2px(51.f), mm2px(14.2f), "WOBBLE", NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0xe8, 0x9a, 0x72));
 		nvgFontSize(args.vg, mm2px(2.1f));
-		nvgText(args.vg, mm2px(8.f), mm2px(41.0f), "EGO", NULL);
-		nvgText(args.vg, mm2px(30.f), mm2px(41.0f), "EGO / ID", NULL);
+		nvgText(args.vg, mm2px(8.f), mm2px(41.0f), "S&H IN", NULL);
+		nvgText(args.vg, mm2px(30.f), mm2px(41.0f), "SPREAD", NULL);
 		nvgText(args.vg, mm2px(52.f), mm2px(41.0f), "STEPPED", NULL);
-		nvgText(args.vg, mm2px(8.f), mm2px(57.0f), "INFLUENCE", NULL);
-		nvgText(args.vg, mm2px(30.f), mm2px(57.0f), "WOGGLE", NULL);
+		nvgText(args.vg, mm2px(8.f), mm2px(57.0f), "STEER", NULL);
+		nvgText(args.vg, mm2px(30.f), mm2px(57.0f), "WOBBLE", NULL);
 		nvgText(args.vg, mm2px(52.f), mm2px(57.0f), "SMOOTH", NULL);
-		nvgText(args.vg, mm2px(52.f), mm2px(73.0f), "WOGGLE CV", NULL);
+		nvgText(args.vg, mm2px(52.f), mm2px(73.0f), "WOBBLE CV", NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xb8, 0xc8));
 		nvgFontSize(args.vg, mm2px(1.9f));
@@ -55,7 +55,7 @@ struct PanelLabels : Widget {
 
 		nvgFillColor(args.vg, nvgRGB(0xe8, 0xc9, 0x7a));
 		nvgFontSize(args.vg, mm2px(1.8f));
-		nvgText(args.vg, mm2px(12.f), mm2px(126.0f), "DISTURB", NULL);
+		nvgText(args.vg, mm2px(12.f), mm2px(126.0f), "SAMPLE", NULL);
 	}
 };
 
@@ -81,8 +81,7 @@ struct WobbleDisplay : Widget {
 	void draw(const DrawArgs& args) override {
 		WobbleSnapshot s;
 		if (module) {
-			int idx = module->snapshotIndex.load(std::memory_order_acquire);
-			s = module->snapshots[idx];
+			readSnapshot(module, s);
 		}
 
 		NVGcontext* vg = args.vg;
@@ -105,7 +104,7 @@ struct WobbleDisplay : Widget {
 		nvgFontSize(vg, mm2px(1.35f));
 		nvgFillColor(vg, nvgRGB(0x8f, 0xa8, 0xa8));
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-		nvgText(vg, margin, top, "ID FIELD", NULL);
+		nvgText(vg, margin, top, "FIELD", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 		std::string clock = s.clockHz >= 10.f ? string::f("%.0f Hz", s.clockHz) : string::f("%.2f Hz", s.clockHz);
 		nvgText(vg, w - margin, top, clock.c_str(), NULL);
@@ -182,19 +181,27 @@ WobbleweaveWidget::WobbleweaveWidget(Wobbleweave* module) {
 	addChild(createLightCentered<MediumLight<BlueLight>>(P(30, 121), module, Wobbleweave::SYSTEM_CLOCK_LIGHT));
 	addChild(createLightCentered<MediumLight<RedLight>>(P(42, 121), module, Wobbleweave::INTERNAL_CLOCK_LIGHT));
 	addChild(createLightCentered<MediumLight<YellowLight>>(P(52, 121), module, Wobbleweave::BURST_LIGHT));
+	addChild(createLightCentered<SmallLight<YellowLight>>(P(44.5f, 47), module, Wobbleweave::STEPPED_LIGHT));
 }
 
 void WobbleweaveWidget::appendContextMenu(Menu* menu) {
+	Wobbleweave* module = dynamic_cast<Wobbleweave*>(this->module);
 	if (!module)
 		return;
 	menu->addChild(new MenuSeparator);
 	menu->addChild(createMenuLabel("Wobbleweave"));
+	menu->addChild(createIndexSubmenuItem("Wobble loop detector", {"Phase-frequency (always relocks)", "XOR (wild, can stall)"},
+		[=]() { return module->engine.detector; },
+		[=](size_t i) { module->engine.detector = (int) i; }));
+	menu->addChild(createIndexSubmenuItem("S&H internal source", {"Wobble oscillator", "Smooth oscillator"},
+		[=]() { return module->engine.sampleSource; },
+		[=](size_t i) { module->engine.sampleSource = (int) i; }));
+	menu->addChild(createIndexSubmenuItem("Burst rule", {"Wobble above Smooth", "Random runs"},
+		[=]() { return module->engine.burstRule; },
+		[=](size_t i) { module->engine.burstRule = (int) i; }));
 	menu->addChild(createMenuItem("Reseed randomness", "", [=]() {
-		module->engine.reset();
+		module->reseedRequest.store(true);
 	}));
-	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Original analog-style random instrument."));
-	menu->addChild(createMenuLabel("Not affiliated with any hardware manufacturer."));
 }
 
 } // namespace tapefield

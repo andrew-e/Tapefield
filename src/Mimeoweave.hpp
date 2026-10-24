@@ -16,7 +16,7 @@ struct MimeoSnapshot {
 	float delayMs = 100.f;
 	float repeats = 0.4f;
 	float halo = 0.2f;
-	float color = 0.75f;
+	float color = 0.8f;
 	float mix = 0.5f;
 	float rateHz = 10.f;
 	float inputGainDb = 0.f;
@@ -76,6 +76,7 @@ struct Mimeoweave : Module {
 	MimeoEngine engine;
 	MimeoSnapshot snapshots[2];
 	std::atomic<int> snapshotIndex{0};
+	std::atomic<uint32_t> snapshotSeq{0};
 	int publishCounter = 0;
 
 	bool hold = false;
@@ -89,6 +90,9 @@ struct Mimeoweave : Module {
 	bool flipPrev = false;
 	bool skewButtonPrev = false;
 	float skewHoldTime = 0.f;
+	bool skewLongFired = false;
+	int lightCounter = 0;
+	float flashPhase = 0.f;
 
 	dsp::SchmittTrigger holdGateTrigger;
 	dsp::SchmittTrigger flipGateTrigger;
