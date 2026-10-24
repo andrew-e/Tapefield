@@ -1,0 +1,271 @@
+{
+  "version": "2.6.6",
+  "zoom": 1.0,
+  "gridOffset": [
+    0,
+    0
+  ],
+  "modules": [
+    {
+      "id": 1,
+      "plugin": "Tapefield",
+      "model": "Spectraweave",
+      "version": "2.4.0",
+      "pos": [
+        0,
+        0
+      ],
+      "params": [
+        {
+          "id": 0,
+          "value": 0.5
+        },
+        {
+          "id": 1,
+          "value": 0
+        },
+        {
+          "id": 2,
+          "value": 0.5
+        },
+        {
+          "id": 3,
+          "value": 1
+        },
+        {
+          "id": 4,
+          "value": 1
+        },
+        {
+          "id": 5,
+          "value": 1
+        },
+        {
+          "id": 6,
+          "value": 0.5
+        },
+        {
+          "id": 7,
+          "value": 1
+        },
+        {
+          "id": 8,
+          "value": 0.5
+        },
+        {
+          "id": 9,
+          "value": 0.625
+        },
+        {
+          "id": 10,
+          "value": 0
+        },
+        {
+          "id": 11,
+          "value": 0.3
+        },
+        {
+          "id": 12,
+          "value": 1
+        },
+        {
+          "id": 13,
+          "value": 0.8
+        },
+        {
+          "id": 14,
+          "value": 1
+        },
+        {
+          "id": 15,
+          "value": 0.5
+        },
+        {
+          "id": 16,
+          "value": 1
+        },
+        {
+          "id": 17,
+          "value": 0.5
+        },
+        {
+          "id": 18,
+          "value": 0.2
+        },
+        {
+          "id": 19,
+          "value": 1
+        },
+        {
+          "id": 20,
+          "value": 0.1
+        },
+        {
+          "id": 21,
+          "value": 0
+        },
+        {
+          "id": 22,
+          "value": 0
+        },
+        {
+          "id": 23,
+          "value": 0
+        },
+        {
+          "id": 24,
+          "value": 0
+        },
+        {
+          "id": 25,
+          "value": 0
+        }
+      ],
+      "data": {
+        "version": 1,
+        "modeA": 1,
+        "modeB": 1,
+        "subA": 2,
+        "subB": 4,
+        "slotA": 0,
+        "slotB": 0,
+        "lowA": false,
+        "lowB": false,
+        "planarA": false,
+        "planarB": false,
+        "samSubA": false,
+        "samSubB": false,
+        "follow": 1,
+        "arrays": []
+      }
+    },
+    {
+      "id": 10,
+      "plugin": "Fundamental",
+      "model": "LFO",
+      "version": "2.6.4",
+      "pos": [
+        40,
+        0
+      ],
+      "params": [
+        {
+          "id": 2,
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "plugin": "Fundamental",
+      "model": "LFO",
+      "version": "2.6.4",
+      "pos": [
+        49,
+        0
+      ],
+      "params": [
+        {
+          "id": 2,
+          "value": 0.15
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "plugin": "Core",
+      "model": "AudioInterface2",
+      "version": "2.6.6",
+      "pos": [
+        58,
+        0
+      ],
+      "params": []
+    },
+    {
+      "id": 13,
+      "plugin": "Fundamental",
+      "model": "Scope",
+      "version": "2.6.4",
+      "pos": [
+        67,
+        0
+      ],
+      "params": []
+    }
+  ],
+  "cables": [
+    {
+      "id": 1,
+      "outputModuleId": 10,
+      "outputId": 1,
+      "inputModuleId": 1,
+      "inputId": 1,
+      "color": "#e8c97a"
+    },
+    {
+      "id": 2,
+      "outputModuleId": 10,
+      "outputId": 3,
+      "inputModuleId": 1,
+      "inputId": 5,
+      "color": "#e87252"
+    },
+    {
+      "id": 3,
+      "outputModuleId": 11,
+      "outputId": 1,
+      "inputModuleId": 1,
+      "inputId": 3,
+      "color": "#4bc8b8"
+    },
+    {
+      "id": 4,
+      "outputModuleId": 1,
+      "outputId": 2,
+      "inputModuleId": 12,
+      "inputId": 0,
+      "color": "#e8c97a"
+    },
+    {
+      "id": 5,
+      "outputModuleId": 1,
+      "outputId": 3,
+      "inputModuleId": 12,
+      "inputId": 1,
+      "color": "#4bc8b8"
+    },
+    {
+      "id": 6,
+      "outputModuleId": 1,
+      "outputId": 2,
+      "inputModuleId": 13,
+      "inputId": 0,
+      "color": "#e8c97a"
+    },
+    {
+      "id": 7,
+      "outputModuleId": 1,
+      "outputId": 3,
+      "inputModuleId": 13,
+      "inputId": 1,
+      "color": "#4bc8b8"
+    },
+    {
+      "id": 8,
+      "outputModuleId": 1,
+      "outputId": 6,
+      "inputModuleId": 13,
+      "inputId": 2,
+      "color": "#e89a52"
+    },
+    {
+      "id": 9,
+      "outputModuleId": 1,
+      "outputId": 7,
+      "inputModuleId": 13,
+      "inputId": 3,
+      "color": "#5cc8c0"
+    }
+  ]
+}

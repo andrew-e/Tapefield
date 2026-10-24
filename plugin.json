@@ -1,11 +1,11 @@
 {
   "slug": "Tapefield",
   "name": "Tapefield",
-  "version": "3.0.0",
+  "version": "2.0.0",
   "license": "GPL-3.0-or-later",
   "brand": "Tapefield",
   "author": "Tapefield",
-  "description": "Tape, microsound, spatial, and random-voltage instruments for VCV Rack.",
+  "description": "Tape, microsound, spatial, random-voltage, and spectral instruments for VCV Rack.",
   "authorEmail": "",
   "authorUrl": "",
   "pluginUrl": "",
@@ -66,6 +66,40 @@
         "Effect",
         "Digital",
         "Chorus"
+      ]
+    },
+    {
+      "slug": "Spectraweave",
+      "name": "Spectraweave",
+      "description": "Dual spectral oscillator with live spectral analysis, stored arrays, odd/even harmonic outputs, FM bus, Follow and Sync",
+      "keywords": "spectral oscillator additive resynthesis vocoder array harmonics odd even FM complex oscillator",
+      "tags": [
+        "Oscillator",
+        "VCO",
+        "Digital",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Quadfilterweave",
+      "name": "Quadfilterweave",
+      "description": "Four-core stereo multimode filter with LP/BP/HP/Smile Pass pairs, Radiate, negative resonance, pre-filter VCA and wildcard modulation",
+      "keywords": "filter stereo multimode state variable quadrature peak radiate smile pass formant ping resonator",
+      "tags": [
+        "Filter",
+        "Effect",
+        "Quad"
+      ]
+    },
+    {
+      "slug": "Jumbleweave",
+      "name": "Jumbleweave",
+      "description": "Six-input, six-output voltage-controlled signal router with Rotate, Radiate and a 6x6 VCA matrix",
+      "keywords": "router matrix switch rotate radiate jumble signal distributor combiner VCA utility",
+      "tags": [
+        "Switch",
+        "Mixer",
+        "Utility"
       ]
     }
   ]

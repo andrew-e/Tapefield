@@ -64,9 +64,50 @@ Suggested starting points:
 
 `Mimeoweave-Playground.vcv` feeds a VCO through Mimeoweave, modulates Rate CV with an LFO, and monitors the stereo outputs on Audio 2 and a Scope. Start with Zone 3–4, Repeats around 10:00, Smear low and Color at 3:00.
 
+## Spectraweave
+
+`Spectraweave-Playground.vcv` runs both sides in SAO with Follow on. Two LFOs move Side A's Slide and Focus, and one clocks the array. Side A's Odd/Even outputs go to Audio 2; both sides' harmonic outputs are on the Scope. Start with Partials at 1 and Focus at noon, then sweep Slide and try the array slots.
+
+Things to try:
+
+- Hold **SHIFT A** and press **MODE A** in SAM to capture a new array from a patched source.
+- Hold **SHIFT A** and press **SHIFT B** to change Side A's array slot.
+- Press **FOLLOW** again for Sync, or turn it off and tune Side B independently.
+- Turn Partials down and patch an envelope into Partials CV for a timbral VCA.
+- Switch a side to Noise or Chaos and try Low Frequency (Shift + Mode).
+- Hold **SHIFT** for two seconds in SAO to switch between Linear and Planar array modulation.
+
+## Quadfilterweave
+
+`Quadfilterweave-Playground.vcv` feeds a VCO into the left input and takes both LP outputs to Audio 2 and the Scope. A slow LFO moves Freq 1; another LFO gates the Level VCA and moves Radiate L (with Radiate R following it, scaled by its own attenuverter). The mono source becomes stereo because Radiate L and Radiate R are set differently.
+
+Things to try:
+
+- Start with Q around 10:00 and sweep Frequency. Radiate L/R spread the four peaks.
+- Turn Q up to 11:00 or higher and patch a trigger into the input for pings.
+- Use the BP or HP outputs instead of LP.
+- Patch an envelope into Freq 1 CV and Level CV for acid lines.
+- Try the Smile Pass outputs; they are stereo-only and are not summed into a mono output.
+- Patch a trigger or audio into **!! R** for cutoff accents; try **!! L** for subtler transients.
+- Right-click to switch the wildcard model or turn off 2x oversampling.
+
+## Jumbleweave
+
+`Jumbleweave-Playground.vcv` patches three VCOs and three LFOs into the six inputs, takes Outputs 1 and 2 to Audio 2 and Outputs 1–4 to the Scope, and modulates Rotate and Radiate with two more LFOs. Rotate is at 12:00, Radiate around 10:00.
+
+Things to try:
+
+- Turn Rotate slowly; each step changes which input reaches each output.
+- Turn Radiate up to blend neighbouring inputs into each output.
+- Patch one input only and scan Rotate to hear 1:6 distribution.
+- Patch all six inputs, turn Radiate up, and take one output for 6:1 funneling.
+- Modulate Rotate from a sequencer to step through exact routings.
+- Set Rotate fully clockwise to turn all outputs off, then use Rotate CV as a scanning VCA.
+- Use gates or clocks instead of audio/CV to recombine trigger patterns.
+
 ## AllNew-PhysicalModel-Test
 
-`AllNew-PhysicalModel-Test.vcv` runs all four modules together.
+`AllNew-PhysicalModel-Test.vcv` runs the four tape/texture modules together.
 
 Signal setup:
 

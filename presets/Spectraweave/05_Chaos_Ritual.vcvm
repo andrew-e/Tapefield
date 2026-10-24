@@ -1,0 +1,128 @@
+{
+  "plugin": "Tapefield",
+  "version": "2.0.0",
+  "model": "Spectraweave",
+  "params": [
+    {
+      "id": 0,
+      "value": 0.28
+    },
+    {
+      "id": 1,
+      "value": 0
+    },
+    {
+      "id": 2,
+      "value": 0.45
+    },
+    {
+      "id": 3,
+      "value": 1
+    },
+    {
+      "id": 4,
+      "value": 0.7
+    },
+    {
+      "id": 5,
+      "value": 1
+    },
+    {
+      "id": 6,
+      "value": 0.65
+    },
+    {
+      "id": 7,
+      "value": 1
+    },
+    {
+      "id": 8,
+      "value": 0.4
+    },
+    {
+      "id": 9,
+      "value": 0.36
+    },
+    {
+      "id": 10,
+      "value": 0
+    },
+    {
+      "id": 11,
+      "value": 0.55
+    },
+    {
+      "id": 12,
+      "value": 1
+    },
+    {
+      "id": 13,
+      "value": 0.65
+    },
+    {
+      "id": 14,
+      "value": 1
+    },
+    {
+      "id": 15,
+      "value": 0.7
+    },
+    {
+      "id": 16,
+      "value": 1
+    },
+    {
+      "id": 17,
+      "value": 0.55
+    },
+    {
+      "id": 18,
+      "value": 0.35
+    },
+    {
+      "id": 19,
+      "value": 1
+    },
+    {
+      "id": 20,
+      "value": 0.25
+    },
+    {
+      "id": 21,
+      "value": 0
+    },
+    {
+      "id": 22,
+      "value": 0
+    },
+    {
+      "id": 23,
+      "value": 0
+    },
+    {
+      "id": 24,
+      "value": 0
+    },
+    {
+      "id": 25,
+      "value": 0
+    }
+  ],
+  "data": {
+    "version": 1,
+    "modeA": 3,
+    "modeB": 3,
+    "subA": 4,
+    "subB": 5,
+    "slotA": 0,
+    "slotB": 0,
+    "lowA": true,
+    "lowB": true,
+    "planarA": false,
+    "planarB": false,
+    "samSubA": false,
+    "samSubB": false,
+    "follow": 0,
+    "arrays": []
+  }
+}

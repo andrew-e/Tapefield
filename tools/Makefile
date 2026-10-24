@@ -11,7 +11,16 @@ render_reelweave: $(SOURCES) $(HEADERS)
 render_plexweave: render_plexweave.cpp ../src/dsp/PlexusEngine.cpp $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $@ render_plexweave.cpp ../src/dsp/PlexusEngine.cpp $(LDFLAGS)
 
+render_spectraweave: render_spectraweave.cpp ../src/dsp/SpectralEngine.cpp ../src/io/SpectralArrayWav.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ render_spectraweave.cpp ../src/dsp/SpectralEngine.cpp ../src/io/SpectralArrayWav.cpp $(LDFLAGS)
+
+render_quadfilterweave: render_quadfilterweave.cpp ../src/dsp/QuadPeakEngine.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ render_quadfilterweave.cpp ../src/dsp/QuadPeakEngine.cpp $(LDFLAGS)
+
+render_jumbleweave: render_jumbleweave.cpp ../src/dsp/JumblerEngine.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -o $@ render_jumbleweave.cpp ../src/dsp/JumblerEngine.cpp $(LDFLAGS)
+
 clean:
-	rm -f render_reelweave render_plexweave
+	rm -f render_reelweave render_plexweave render_spectraweave render_quadfilterweave render_jumbleweave
 
 .PHONY: clean

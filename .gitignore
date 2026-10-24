@@ -15,12 +15,19 @@
 *.dylib
 *.dll
 /build
+/dev/plans
 /tests/build-tests
 /tests/build-plexus-tests
 /tests/build-wobble-tests
 /tests/build-mimeo-tests
+/tests/build-spectra-tests
+/tests/build-quad-tests
+/tests/build-jumble-tests
 /tools/render_reelweave
 /tools/render_plexweave
+/tools/render_spectraweave
+/tools/render_quadfilterweave
+/tools/render_jumbleweave
 /dep
 /dist
 

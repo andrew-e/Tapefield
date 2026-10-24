@@ -1,0 +1,48 @@
+{
+  "plugin": "Tapefield",
+  "version": "2.0.0",
+  "model": "Quadfilterweave",
+  "params": [
+    {
+      "id": 0,
+      "value": 0.7
+    },
+    {
+      "id": 1,
+      "value": 0.5
+    },
+    {
+      "id": 2,
+      "value": 0.55
+    },
+    {
+      "id": 3,
+      "value": 0.2
+    },
+    {
+      "id": 4,
+      "value": 0.8
+    },
+    {
+      "id": 5,
+      "value": 0
+    },
+    {
+      "id": 6,
+      "value": 0
+    },
+    {
+      "id": 7,
+      "value": 0
+    },
+    {
+      "id": 8,
+      "value": 0
+    }
+  ],
+  "data": {
+    "version": 1,
+    "wildcardMode": 0,
+    "oversample": true
+  }
+}

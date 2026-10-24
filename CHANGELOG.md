@@ -1,6 +1,21 @@
 # Changelog
 
+## 2.0.0 — product release 1.0.0
+
+Rack requires the manifest major version to match Rack's major version, so the
+manifest is `2.0.0` while the product release is called 1.0.0. The previous
+3.0.0 manifest was rejected by Rack 2.6 with "Plugin version does not match Rack
+ABI version".
+
+- Added Spectraweave, a dual spectral oscillator: two independent sides, SAM live spectral analysis, SAO arrays (16 slots × 1024 spectra), Noise and Chaos modes, odd/even harmonic outputs, Partials, an FM bus, Follow/Sync, Tuning Beacon and array binary display, Sub/CV modes (Auto, Sub, stepped/smooth random, triangle and ramp LFO), and Low Frequency operation.
+- Spectraweave stores arrays in `Rack2/Spectraweave/` as WAV files, like the hardware's SD card. Saving a patch also saves user arrays. The context menu can save, reload, delete and reseed.
+- Added Quadfilterweave, a four-core stereo multimode filter: LP, BP, HP and Smile Pass pairs, shared Freq and Q with negative resonance, independent Radiate L/R, exponential pre-filter Level VCA, two wildcard modulation inputs, mono/stereo normalising, and 2× oversampled ZDF state-variable cores.
+- Added Jumbleweave, a six-input/six-output voltage-controlled router: 36-VCA matrix, Rotate order, circular Radiate blending, bipolar CV/attenuverters, blue input-1 and green/red activity LEDs, and 1:6/6:1/6:6 routing.
+- Approved implementation plans for Spectraweave, Quadfilterweave and Jumbleweave are in `dev/plans/` for audit.
+
 ## 3.0.0
+
+> This version number was not accepted by Rack 2 because Rack requires a 2.x plugin version. The code changes below are included in 2.0.0.
 
 A bug-fix and behaviour release for all four modules. Parameter and port IDs are unchanged, so existing patches load. Reelweave's Vari-Speed and Morph knobs and Mimeoweave's Rate knob are moved automatically on load so they keep their old meaning (unity, seamless, and repeat time).
 

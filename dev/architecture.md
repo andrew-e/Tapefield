@@ -34,6 +34,19 @@ Each module writes a small snapshot struct into one of two buffers and bumps a s
 
 `MimeoEngine` keeps one stereo circular buffer per channel with a power-of-two capacity and a masked integer write index; read positions are doubles, so precision does not degrade with run time. Zones are windows into that buffer. Two read heads per channel allow crossfaded Zone and tempo jumps; free Rate moves the active head smoothly. The read signal passes through the Color network (filters, saturation, optional grit), then the Smear allpass diffuser, then the feedback limiter and an anti-aliased tanh saturator before it is written back. Hold freezes the write index and loops a window behind it; Flip adds two crossfaded reverse heads.
 
+## Spectraweave
+
+`SpectralEngine` runs two independent `Side` processors and a shared FM bus. Each side owns a 128-partial additive oscillator, an optional 128-band TPT state-variable analysis bank, a 16-slot `SpectralArray` bank, a sub oscillator, an envelope follower and a clocked CV generator. The analyser writes harmonic amplitudes into `spec[]`; SAO reads and interpolates a stored array into the same buffer. Odd and even harmonics use separate phase accumulators so the Even output can be detuned by up to an octave and hard-synced independently. FM is phase modulation of the harmonic phase only; Sine and Sub stay clean. Arrays are 1024 spectra × 128 floats. The default array is generated once and copied into empty slots. Array recording captures the post-Partials spectrum at 1 ms intervals or on clock edges, normalises the global peak, and marks the slot dirty. The Rack module saves user arrays as 128-channel float WAVs in `Rack2/Spectraweave/`; the engine itself does no file I/O.
+
+## Quadfilterweave
+
+`QuadPeakEngine` runs four TPT state-variable filter cores in two stereo pairs. Cores 0/1 filter the left input and cores 2/3 the right input; the right input is normalled from the left in the Rack module. Frequency is shared and Radiate L/R spread each pair's two peaks symmetrically. Q maps to the SVF damping with zero resonance at 9:00 and negative resonance below that; a small level-dependent damping term keeps high Q bounded. The four cores run at 2× oversampling with linear interpolation and a fixed anti-image low-pass per pair output. The Level VCA is pre-filter and exponential. Wildcards are a behavioural model: right triggers a cutoff decay envelope on the upper peaks, left uses a transient detector on the lower peaks. LP/BP/HP outputs sum all four peaks when only the left output of that type is patched; Smile Pass is never normalled. The Rack module only reads controls and jacks and calls the engine once per sample; the engine has no Rack dependency.
+
 ## Panels
 
 Panels are original SVGs in `res/`. Labels are drawn with NanoVG in each widget's `PanelLabels`; displays read the UI snapshots described above.
+
+
+## Jumbleweave
+
+`JumblerEngine` maintains a 6x6 gain matrix (36 VCA gains) and recomputes it every sample. Rotate maps to a continuous circular rotation with a fade to zero at the extremes; each input is split between two adjacent outputs during fractional rotations. Radiate applies a normalized triangular circular kernel after rotation, so outputs 1 and 6 are adjacent and each input's total gain stays constant. Knob values are one-pole smoothed; CV is added after smoothing so audio-rate modulation passes. The module only reads the six inputs and two CVs and writes the six matrix outputs; the engine has no Rack dependency.
