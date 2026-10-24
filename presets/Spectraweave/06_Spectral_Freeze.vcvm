@@ -37,7 +37,7 @@
     },
     {
       "id": 8,
-      "value": 0.7
+      "value": 0.59
     },
     {
       "id": 9,
@@ -73,7 +73,7 @@
     },
     {
       "id": 17,
-      "value": 0.7
+      "value": 0.59
     },
     {
       "id": 18,
@@ -109,7 +109,7 @@
     }
   ],
   "data": {
-    "version": 1,
+    "version": 2,
     "modeA": 0,
     "modeB": 0,
     "subA": 0,
@@ -118,11 +118,10 @@
     "slotB": 0,
     "lowA": false,
     "lowB": false,
-    "planarA": false,
-    "planarB": false,
-    "samSubA": false,
-    "samSubB": false,
-    "follow": 0,
-    "arrays": []
+    "fineScanA": false,
+    "fineScanB": false,
+    "liveSubA": false,
+    "liveSubB": false,
+    "follow": 0
   }
 }

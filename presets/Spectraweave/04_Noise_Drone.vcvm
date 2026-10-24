@@ -109,7 +109,7 @@
     }
   ],
   "data": {
-    "version": 1,
+    "version": 2,
     "modeA": 2,
     "modeB": 2,
     "subA": 1,
@@ -118,11 +118,10 @@
     "slotB": 0,
     "lowA": false,
     "lowB": false,
-    "planarA": false,
-    "planarB": false,
-    "samSubA": false,
-    "samSubB": false,
-    "follow": 0,
-    "arrays": []
+    "fineScanA": false,
+    "fineScanB": false,
+    "liveSubA": false,
+    "liveSubB": false,
+    "follow": 0
   }
 }

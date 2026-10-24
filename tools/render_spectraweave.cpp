@@ -43,7 +43,7 @@ static void writeWav(const std::string& path, const std::vector<float>& l, const
 
 int main(int argc, char** argv) {
 	std::string path = argc > 1 ? argv[1] : "spectraweave.wav";
-	int mode = argc > 2 ? std::atoi(argv[2]) : SPECTRAL_SAO;
+	int mode = argc > 2 ? std::atoi(argv[2]) : SPECTRAL_ARRAY; // 0 Live, 1 Array, 2 Noise, 3 Chaos
 	float freq = argc > 3 ? (float) std::atof(argv[3]) : 220.f;
 	float slide = argc > 4 ? (float) std::atof(argv[4]) : 0.5f;
 	float focus = argc > 5 ? (float) std::atof(argv[5]) : 0.5f;
@@ -56,14 +56,15 @@ int main(int argc, char** argv) {
 	SpectralEngine e;
 	e.prepare((float) rate);
 	e.mode[0] = mode;
-	e.mode[1] = SPECTRAL_SAO;
+	e.mode[1] = SPECTRAL_ARRAY;
 	e.followMode = SPECTRAL_FOLLOW_OFF;
 	SpectralControls c;
 	c.freq[0] = std::log(freq / 16.351597f) / std::log(2.f) / 9.f;
 	c.slide[0] = slide;
 	c.focus[0] = focus;
 	c.partials[0] = partials;
-	c.inLevel[0] = 1.f;
+	// In knob: unity input gain in Live, no Even detune otherwise.
+	c.inLevel[0] = mode == SPECTRAL_LIVE ? 0.5f : 0.f;
 	c.fmA = fm;
 	c.fmB = 0.f;
 	c.evenConnected[0] = true;
