@@ -48,25 +48,28 @@ static void writeWav(const std::string& path, const std::vector<float>& l, const
 int main(int argc, char** argv) {
 	std::string path = argc > 1 ? argv[1] : "quadfilterweave.wav";
 	float hz = argc > 2 ? (float) std::atof(argv[2]) : 1000.f;
-	float q = argc > 3 ? (float) std::atof(argv[3]) : 0.25f;
-	float radL = argc > 4 ? (float) std::atof(argv[4]) : 0.3f;
-	float radR = argc > 5 ? (float) std::atof(argv[5]) : 0.6f;
-	float level = argc > 6 ? (float) std::atof(argv[6]) : 0.7f;
+	float q = argc > 3 ? (float) std::atof(argv[3]) : QuadPeakEngine::Q_ZERO;
+	float spreadL = argc > 4 ? (float) std::atof(argv[4]) : 0.3f;
+	float spreadR = argc > 5 ? (float) std::atof(argv[5]) : 0.6f;
+	float level = argc > 6 ? (float) std::atof(argv[6]) : QuadPeakEngine::LEVEL_UNITY;
 	float seconds = argc > 7 ? (float) std::atof(argv[7]) : 4.f;
 	int inputType = argc > 8 ? std::atoi(argv[8]) : 0; // 0 sine, 1 noise, 2 impulse
+	int tap = argc > 9 ? std::atoi(argv[9]) : 0; // 0 LP, 1 BP, 2 HP, 3 peak pass
+	int os = argc > 10 ? std::atoi(argv[10]) : 2; // oversampling 1, 2 or 4
 
 	const int rate = 48000;
 	QuadPeakEngine e;
+	e.oversample = os;
 	e.prepare((float) rate);
 	QuadfilterControls c;
 	c.freq = knobForHz(hz);
 	c.q = q;
-	c.radL = radL;
-	c.radR = radR;
+	c.spreadL = spreadL;
+	c.spreadR = spreadR;
 	c.level = level;
 	c.inL = 0.f;
 	c.inR = 0.f;
-	c.lpRightConnected = true;
+	c.lpRightConnected = c.bpRightConnected = c.hpRightConnected = true;
 	QuadfilterOutputs o;
 	int n = (int) (seconds * rate);
 	std::vector<float> l(n), r(n);
@@ -86,12 +89,12 @@ int main(int argc, char** argv) {
 		c.inL = x;
 		c.inR = x;
 		e.process(c, o);
-		l[i] = o.lpL;
-		r[i] = o.lpR;
+		l[i] = tap == 1 ? o.bpL : tap == 2 ? o.hpL : tap == 3 ? o.pkL : o.lpL;
+		r[i] = tap == 1 ? o.bpR : tap == 2 ? o.hpR : tap == 3 ? o.pkR : o.lpR;
 	}
 	writeWav(path, l, r, rate);
-	std::printf("wrote %s  f0=%.2f Q=%.2f Rad=%.2f/%.2f peaks %.1f %.1f %.1f %.1f\n",
-		path.c_str(), e.status.freqHz, q, radL, radR,
+	std::printf("wrote %s  f0=%.2f res=%.2f spread=%.2f/%.2f peaks %.1f %.1f %.1f %.1f\n",
+		path.c_str(), e.status.freqHz, q, spreadL, spreadR,
 		e.status.peakHz[0], e.status.peakHz[1], e.status.peakHz[2], e.status.peakHz[3]);
 	return 0;
 }

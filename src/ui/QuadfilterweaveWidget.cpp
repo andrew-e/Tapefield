@@ -35,7 +35,7 @@ struct PanelLabels : Widget {
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.35f));
-		const char* outLabels[8] = {"LP L", "LP R", "BP L", "BP R", "HP L", "HP R", "SP L", "SP R"};
+		const char* outLabels[8] = {"LP L", "LP R", "BP L", "BP R", "HP L", "HP R", "PK L", "PK R"};
 		float outX[2] = {84.f, 94.f};
 		float outY[4] = {20.f, 34.f, 48.f, 62.f};
 		for (int r = 0; r < 4; ++r) {
@@ -45,7 +45,7 @@ struct PanelLabels : Widget {
 			}
 		}
 
-		const char* inLabels[8] = {"L", "R", "LVL", "F1", "F2", "Q", "RL", "RR"};
+		const char* inLabels[8] = {"L", "R", "LVL", "F1", "F2", "RES", "SL", "SR"};
 		float inY[8] = {36.f, 46.f, 56.f, 66.f, 76.f, 86.f, 96.f, 106.f};
 		nvgFontSize(vg, mm2px(1.25f));
 		for (int i = 0; i < 8; ++i) {
@@ -57,26 +57,26 @@ struct PanelLabels : Widget {
 		nvgFillColor(vg, kInk);
 		nvgFontSize(vg, mm2px(1.5f));
 		nvgText(vg, mm2px(26.f), mm2px(41.f), "LEVEL", NULL);
-		nvgText(vg, mm2px(52.f), mm2px(39.f), "FREQ", NULL);
-		nvgText(vg, mm2px(72.f), mm2px(41.f), "Q", NULL);
-		nvgText(vg, mm2px(32.f), mm2px(85.5f), "RADIATE L", NULL);
-		nvgText(vg, mm2px(72.f), mm2px(85.5f), "RADIATE R", NULL);
+		nvgText(vg, mm2px(52.f), mm2px(35.8f), "FREQ", NULL);
+		nvgText(vg, mm2px(72.f), mm2px(41.f), "RES", NULL);
+		nvgText(vg, mm2px(32.f), mm2px(85.5f), "SPREAD L", NULL);
+		nvgText(vg, mm2px(72.f), mm2px(85.5f), "SPREAD R", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.2f));
 		nvgText(vg, mm2px(44.f), mm2px(67.5f), "F1", NULL);
-		nvgText(vg, mm2px(76.f), mm2px(67.5f), "Q", NULL);
-		nvgText(vg, mm2px(20.f), mm2px(95.5f), "RL", NULL);
-		nvgText(vg, mm2px(80.f), mm2px(95.5f), "RR", NULL);
+		nvgText(vg, mm2px(76.f), mm2px(67.5f), "RES", NULL);
+		nvgText(vg, mm2px(20.f), mm2px(95.5f), "SL", NULL);
+		nvgText(vg, mm2px(80.f), mm2px(95.5f), "SR", NULL);
 
 		nvgFillColor(vg, kAmber);
 		nvgFontSize(vg, mm2px(1.35f));
-		nvgText(vg, mm2px(40.f), mm2px(118.f), "!! L", NULL);
-		nvgText(vg, mm2px(64.f), mm2px(118.f), "!! R", NULL);
+		nvgText(vg, mm2px(40.f), mm2px(118.f), "ACC A", NULL);
+		nvgText(vg, mm2px(64.f), mm2px(118.f), "ACC B", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.15f));
-		nvgText(vg, mm2px(52.f), mm2px(124.f), "Q ZERO AT 9:00   /   NEGATIVE RESONANCE CCW", NULL);
+		nvgText(vg, mm2px(52.f), mm2px(124.f), "RES ZERO AT 9:00   /   NEGATIVE RESONANCE CCW", NULL);
 	}
 };
 
@@ -107,8 +107,8 @@ struct FilterDisplay : Widget {
 		nvgFillColor(vg, kDim);
 		nvgText(vg, mm2px(1.5f), mm2px(1.2f), "FOUR PEAKS", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
-		nvgFillColor(vg, s.status.oversample ? kGreen : kDim);
-		nvgText(vg, w - mm2px(1.5f), mm2px(1.2f), s.status.oversample ? "2x" : "1x", NULL);
+		nvgFillColor(vg, s.status.oversample > 1 ? kGreen : kDim);
+		nvgText(vg, w - mm2px(1.5f), mm2px(1.2f), string::f("%dx", s.status.oversample).c_str(), NULL);
 
 		float left = mm2px(2.f);
 		float right = w - mm2px(2.f);
@@ -165,7 +165,7 @@ struct FilterDisplay : Widget {
 		nvgFontSize(vg, mm2px(1.15f));
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM);
 		nvgFillColor(vg, kDim);
-		nvgText(vg, mm2px(1.5f), h - mm2px(1.2f), string::f("Q %d  RAD %d/%d  GAIN %.1f", (int) (s.status.q * 100.f), (int) (s.status.radL * 100.f), (int) (s.status.radR * 100.f), s.status.levelGain).c_str(), NULL);
+		nvgText(vg, mm2px(1.5f), h - mm2px(1.2f), string::f("RES %d  SPR %d/%d  GAIN %.1f", (int) (s.status.q * 100.f), (int) (s.status.spreadL * 100.f), (int) (s.status.spreadR * 100.f), s.status.levelGain).c_str(), NULL);
 	}
 };
 
@@ -176,10 +176,10 @@ QuadfilterweaveWidget::QuadfilterweaveWidget(Quadfilterweave* module) {
 	setModule(module);
 	setPanel(createPanel(asset::plugin(pluginInstance, "res/Quadfilterweave.svg")));
 
-	addChild(createWidget<ScrewSilver>(Vec(8, 8)));
-	addChild(createWidget<ScrewSilver>(Vec(box.size.x - 8, 8)));
-	addChild(createWidget<ScrewSilver>(Vec(8, box.size.y - 8)));
-	addChild(createWidget<ScrewSilver>(Vec(box.size.x - 8, box.size.y - 8)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(10, 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(box.size.x - 10, 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(10, box.size.y - 10)));
+	addChild(createWidgetCentered<ScrewSilver>(Vec(box.size.x - 10, box.size.y - 10)));
 
 	PanelLabels* labels = createWidget<PanelLabels>(Vec(0, 0));
 	labels->setSize(box.size);
@@ -196,21 +196,21 @@ QuadfilterweaveWidget::QuadfilterweaveWidget(Quadfilterweave* module) {
 	addInput(createInputCentered<PJ301MPort>(P(9.f, 66.f), module, Quadfilterweave::FREQ1_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(9.f, 76.f), module, Quadfilterweave::FREQ2_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(9.f, 86.f), module, Quadfilterweave::Q_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 96.f), module, Quadfilterweave::RAD_L_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 106.f), module, Quadfilterweave::RAD_R_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(9.f, 96.f), module, Quadfilterweave::SPREAD_L_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(9.f, 106.f), module, Quadfilterweave::SPREAD_R_CV_INPUT));
 
-	addInput(createInputCentered<PJ301MPort>(P(40.f, 112.f), module, Quadfilterweave::WILD_L_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(64.f, 112.f), module, Quadfilterweave::WILD_R_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(40.f, 112.f), module, Quadfilterweave::ACCENT_A_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(64.f, 112.f), module, Quadfilterweave::ACCENT_B_INPUT));
 
 	addParam(createParamCentered<RoundBlackKnob>(P(26.f, 48.f), module, Quadfilterweave::LEVEL_PARAM));
 	addParam(createParamCentered<RoundHugeBlackKnob>(P(52.f, 48.f), module, Quadfilterweave::FREQ_PARAM));
 	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 48.f), module, Quadfilterweave::Q_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(32.f, 78.f), module, Quadfilterweave::RAD_L_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 78.f), module, Quadfilterweave::RAD_R_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(32.f, 78.f), module, Quadfilterweave::SPREAD_L_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 78.f), module, Quadfilterweave::SPREAD_R_PARAM));
 	addParam(createParamCentered<Trimpot>(P(44.f, 64.f), module, Quadfilterweave::FREQ1_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(P(76.f, 64.f), module, Quadfilterweave::Q_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(20.f, 92.f), module, Quadfilterweave::RAD_L_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(80.f, 92.f), module, Quadfilterweave::RAD_R_ATT_PARAM));
+	addParam(createParamCentered<Trimpot>(P(20.f, 92.f), module, Quadfilterweave::SPREAD_L_ATT_PARAM));
+	addParam(createParamCentered<Trimpot>(P(80.f, 92.f), module, Quadfilterweave::SPREAD_R_ATT_PARAM));
 
 	const float outX[2] = {84.f, 94.f};
 	const float outY[4] = {20.f, 34.f, 48.f, 62.f};
@@ -220,8 +220,8 @@ QuadfilterweaveWidget::QuadfilterweaveWidget(Quadfilterweave* module) {
 	addOutput(createOutputCentered<PJ301MPort>(P(outX[1], outY[1]), module, Quadfilterweave::BP_R_OUTPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(outX[0], outY[2]), module, Quadfilterweave::HP_L_OUTPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(outX[1], outY[2]), module, Quadfilterweave::HP_R_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(outX[0], outY[3]), module, Quadfilterweave::SP_L_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(outX[1], outY[3]), module, Quadfilterweave::SP_R_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(outX[0], outY[3]), module, Quadfilterweave::PK_L_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(outX[1], outY[3]), module, Quadfilterweave::PK_R_OUTPUT));
 }
 
 void QuadfilterweaveWidget::appendContextMenu(Menu* menu) {
@@ -229,15 +229,17 @@ void QuadfilterweaveWidget::appendContextMenu(Menu* menu) {
 	if (!m)
 		return;
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuLabel("Quadfilterweave"));
-	menu->addChild(createIndexSubmenuItem("Wildcard model",
-		{"Switch, ping and sweep", "Cutoff only", "Q only", "Off"},
-		[=]() { return (size_t) m->engine.wildcardMode; },
-		[=](size_t i) { m->engine.wildcardMode = (int) i; }));
-	menu->addChild(createCheckMenuItem("2x oversampling", "",
-		[=]() { return m->engine.oversample; },
-		[=]() { m->engine.oversample = !m->engine.oversample; }));
-	menu->addChild(createMenuLabel("Q zero is 9:00; CCW is negative resonance."));
+	menu->addChild(createMenuLabel("Filter"));
+	menu->addChild(createIndexSubmenuItem("Accent inputs",
+		{"Switch, ping and sweep", "Sweep only", "Switch only", "Off"},
+		[=]() { return (size_t) m->accentModel.load(); },
+		[=](size_t i) { m->accentModel = (int) i; }));
+	menu->addChild(createIndexSubmenuItem("Oversampling", {"Off", "2x", "4x"},
+		[=]() {
+			int os = m->oversample.load();
+			return (size_t) (os >= 4 ? 2 : (os >= 2 ? 1 : 0));
+		},
+		[=](size_t i) { m->oversample = i == 2 ? 4 : (i == 1 ? 2 : 1); }));
 }
 
 } // namespace tapefield

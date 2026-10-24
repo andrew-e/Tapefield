@@ -5,7 +5,7 @@
   "params": [
     {
       "id": 0,
-      "value": 0.3
+      "value": 0.4241
     },
     {
       "id": 1,
@@ -13,7 +13,7 @@
     },
     {
       "id": 2,
-      "value": 0.8
+      "value": 0.9878
     },
     {
       "id": 3,
@@ -41,8 +41,8 @@
     }
   ],
   "data": {
-    "version": 1,
-    "wildcardMode": 0,
-    "oversample": true
+    "version": 2,
+    "accentModel": 0,
+    "oversample": 2
   }
 }
