@@ -65,6 +65,7 @@ struct Reelweave : Module {
 		REC_BUTTON_PARAM,
 		SPLICE_BUTTON_PARAM,
 		SHIFT_BUTTON_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -81,6 +82,7 @@ struct Reelweave : Module {
 		REC_INPUT,
 		SPLICE_INPUT,
 		SHIFT_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -197,6 +199,7 @@ struct Reelweave : Module {
 
 	void process(const ProcessArgs& args) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* rootJ) override;
 	void onAdd(const AddEvent& e) override;
 	void onRemove(const RemoveEvent& e) override;

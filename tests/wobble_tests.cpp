@@ -231,6 +231,47 @@ static void testAudioAndRanges() {
 	CHECK(bursts > 4 && bursts <= 4 * 41);
 }
 
+// Wild: the Wobble CV bends the internal clock. The clock stays regular at
+// zero, spreads as Wild goes up, and is regular again afterwards.
+static void testWild() {
+	auto spread = [](WobbleEngine& e, float wild, int seconds) {
+		WobbleControls c;
+		c.speed = 0.7f;
+		c.wild = wild;
+		WobbleOutputs o;
+		std::vector<double> gaps;
+		int last = -1;
+		bool prev = false;
+		for (int i = 0; i < 48000 * seconds; ++i) {
+			e.process(c, o);
+			CHECK(finite(o.steppedCv) && finite(o.smoothCv) && finite(o.woggleCv));
+			bool high = o.clock > 5.f;
+			if (high && !prev && i > 24000) {
+				if (last >= 0)
+					gaps.push_back(i - last);
+				last = i;
+			}
+			prev = high;
+		}
+		double mean = 0.0, var = 0.0;
+		for (double g : gaps)
+			mean += g / gaps.size();
+		for (double g : gaps)
+			var += (g - mean) * (g - mean) / gaps.size();
+		return std::sqrt(var) / mean;
+	};
+	WobbleEngine e;
+	e.prepare(48000.f);
+	e.seed(5);
+	CHECK(spread(e, 0.f, 30) < 0.001);
+	double quarter = spread(e, WILD_DEFAULT, 30);
+	double full = spread(e, 1.f, 30);
+	CHECK(quarter > 0.03 && quarter < 0.2);
+	CHECK(full > 0.2 && full > 2.0 * quarter);
+	CHECK(spread(e, 0.f, 30) < 0.001);
+	CHECK(spread(e, NAN, 30) < 0.001);
+}
+
 int main() {
 	testClockRange();
 	testFullRange();
@@ -240,6 +281,7 @@ int main() {
 	testSchmittClock();
 	testWobbleLoop();
 	testAudioAndRanges();
+	testWild();
 	if (failures) {
 		std::cerr << failures << " Wobbleweave test(s) failed\n";
 		return 1;

@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "Wild.hpp"
+
 namespace tapefield {
 
 struct MimeoControls {
@@ -38,6 +40,7 @@ struct MimeoControls {
 	float microRate = 0.f;
 
 	float inputGainDb = 0.f;
+	float wild = 0.f; // 0..1, knob plus CV
 
 	bool hold = false;
 	bool holdGate = false;
@@ -221,6 +224,15 @@ struct MimeoEngine {
 	double ratePhase[2] = {0.0, 0.0};
 	float ratePulse[2] = {0.f, 0.f};
 
+	// Wild: at the end of a repeat the echo may mishear it and come back at
+	// another multiple of the repeat time.
+	WildAmount wild;
+	WildFold fold;
+	float heard = 0.f;
+	double mishear[2] = {1.0, 1.0};      // factor on each side's repeat time
+	double plainDelay[2] = {0.0, 0.0};   // samples, before the factor
+	bool misheard = false;               // crossfade to the new factor on the next sample
+
 	float lfoPhase = 0.f;
 	float wowPhase = 0.f;
 	int controlCounter = 0;
@@ -243,6 +255,7 @@ struct MimeoEngine {
 	float noise();
 
 private:
+	void listenAgain(int ch, bool holding);
 	double freeDelay(float r) const;
 	void requestJump(const double target[2]);
 	float readHead(int ch, double delay) const {

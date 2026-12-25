@@ -47,6 +47,7 @@ struct PanelLabels : Widget {
 		nvgFontSize(vg, mm2px(1.45f));
 		nvgText(vg, mm2px(28.f), mm2px(28.5f), "ROTATE", NULL);
 		nvgText(vg, mm2px(28.f), mm2px(60.5f), "BLEND", NULL);
+		nvgText(vg, mm2px(28.f), mm2px(82.5f), "WILD", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.2f));
@@ -54,6 +55,7 @@ struct PanelLabels : Widget {
 		nvgText(vg, mm2px(40.f), mm2px(46.5f), "CV", NULL);
 		nvgText(vg, mm2px(16.f), mm2px(72.5f), "ROTATE", NULL);
 		nvgText(vg, mm2px(40.f), mm2px(72.5f), "BLEND", NULL);
+		nvgText(vg, mm2px(28.f), mm2px(112.5f), "WILD CV", NULL);
 
 		nvgFillColor(vg, nvgRGB(0x5c, 0x9c, 0xf0));
 		nvgText(vg, mm2px(28.f), mm2px(123.f), "BLUE = INPUT 1", NULL);
@@ -146,6 +148,8 @@ JumbleweaveWidget::JumbleweaveWidget(Jumbleweave* module) {
 	addParam(createParamCentered<Trimpot>(P(40.f, 50.f), module, Jumbleweave::BLEND_ATT_PARAM));
 	addInput(createInputCentered<PJ301MPort>(P(16.f, 64.f), module, Jumbleweave::ROTATE_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(40.f, 64.f), module, Jumbleweave::BLEND_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 90.f), module, Jumbleweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(28.f, 105.f), module, Jumbleweave::WILD_CV_INPUT));
 }
 
 void JumbleweaveWidget::appendContextMenu(Menu* menu) {
@@ -161,15 +165,16 @@ void JumbleweaveWidget::appendContextMenu(Menu* menu) {
 		// Undoable and smoothed, like turning the knobs by hand.
 		history::ComplexAction* h = new history::ComplexAction;
 		h->name = "reset routing";
-		for (int id : {Jumbleweave::ROTATE_PARAM, Jumbleweave::BLEND_PARAM}) {
+		for (int id : {Jumbleweave::ROTATE_PARAM, Jumbleweave::BLEND_PARAM, Jumbleweave::WILD_PARAM}) {
 			ParamQuantity* pq = m->getParamQuantity(id);
 			history::ParamChange* a = new history::ParamChange;
 			a->moduleId = m->id;
 			a->paramId = id;
 			a->oldValue = pq->getValue();
-			a->newValue = pq->getDefaultValue();
+			// Wild does not default to zero, but a plain 1 to 1 routing needs it there.
+			a->newValue = id == Jumbleweave::WILD_PARAM ? 0.f : pq->getDefaultValue();
 			h->push(a);
-			pq->setValue(pq->getDefaultValue());
+			pq->setValue(a->newValue);
 		}
 		APP->history->push(h);
 	}));

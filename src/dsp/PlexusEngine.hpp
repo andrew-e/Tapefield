@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "EnvelopeFollower.hpp"
+#include "Wild.hpp"
 
 namespace tapefield {
 
@@ -38,6 +39,7 @@ struct PlexusControls {
 
 	float skew = 0.f;
 	int skewMode = 0; // 0 off, 1 inverse, 2 tandem
+	float wild = 0.f; // 0..1, knob plus CV
 	bool send = true;
 	bool leftConnected = false;
 	bool rightConnected = false;
@@ -192,6 +194,18 @@ struct PlexusEngine {
 	float delays[CHANNELS][LINES] = {};
 	float apLen[CHANNELS][LINES] = {};
 	float inApLen[CHANNELS][4] = {};
+	// Wild: each strong hit deals the eight path lengths out in a new order and
+	// stretches or shrinks the whole network, chosen by what is still ringing.
+	WildAmount wild;
+	WildFold fold;
+	WildOnset onset;
+	float heard[CHANNELS] = {0.f, 0.f};
+	int dealStart[CHANNELS] = {0, 0};
+	int dealStride[CHANNELS] = {1, 1};
+	float stretchOct[CHANNELS] = {0.f, 0.f};
+	float shape[CHANNELS][LINES] = {}; // change of each path length, as a fraction, gliding
+	bool shaping = false;
+
 	int controlCounter = 0;
 	int normCounter = 0;
 	bool prepared = false;
@@ -207,6 +221,7 @@ struct PlexusEngine {
 	static float feedbackForDecay(float decay);
 
 private:
+	void dealPaths();
 	void updateControl(const PlexusControls& c, float plexusT[CHANNELS], float colorT[CHANNELS]);
 };
 

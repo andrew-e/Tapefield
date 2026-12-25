@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "plugin.hpp"
 #include "ui/PlexweaveWidget.hpp"
 
 namespace tapefield {
@@ -49,7 +50,11 @@ Plexweave::Plexweave() {
 	getParamQuantity(DECAY_PARAM)->randomizeEnabled = false;
 	getParamQuantity(LEVEL_PARAM)->randomizeEnabled = false;
 	getParamQuantity(MIX_PARAM)->randomizeEnabled = false;
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"How far each strong hit rearranges the network: the path lengths are dealt out again and the space stretches or shrinks, "
+		"depending on what is still ringing. Zero is the plain module.");
 	engine.prepare(48000.f);
+	engine.fold.seed(random::uniform());
 
 	getParamQuantity(SIZE_PARAM)->description = "Room size on the dense side; repeat time on the echo side.";
 	getParamQuantity(PLEXUS_PARAM)->description = "Changes how many feedback paths there are and how entangled they are: from one long chain (echoes) to a fully mixed network (dense, reverb-like). Decay time stays constant across the sweep.";
@@ -81,6 +86,7 @@ void Plexweave::process(const ProcessArgs& args) {
 	c.color = params[COLOR_PARAM].getValue();
 	c.skew = params[SKEW_PARAM].getValue();
 	c.skewMode = skewMode;
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 	if (inputs[SEND_INPUT].isConnected()) {
 		sendTrigger.process(inputs[SEND_INPUT].getVoltage(), 0.5f, 1.f);
 		sendState = sendTrigger.isHigh();
@@ -181,6 +187,11 @@ json_t* Plexweave::dataToJson() {
 	json_object_set_new(rootJ, "decayLaw", json_integer(engine.decayLaw));
 	json_object_set_new(rootJ, "cvOutSource", json_integer(cvOutSource));
 	return rootJ;
+}
+
+void Plexweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
 }
 
 void Plexweave::dataFromJson(json_t* rootJ) {

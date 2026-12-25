@@ -6,8 +6,8 @@ Reelweave is a stereo tape and microsound instrument. It records into a 2.9-minu
 
 - **Top:** the display, with the reel, splice markers, playhead and gene window.
 - **Left column:** Gene, Slide and Organize, with their CV inputs and amount knobs beside them.
-- **Centre:** Vari-Speed with its amount knob and CV input, and the REC, SPLICE and SHIFT buttons.
-- **Right column:** Morph and S.O.S. with their CV inputs, then Clock and Play.
+- **Centre:** Vari-Speed with its amount knob and CV input, the REC, SPLICE and SHIFT buttons, then Clock and Play.
+- **Right column:** Morph, S.O.S. and Wild with their CV inputs.
 - **Bottom row:** audio in and out, the Rec/Splice/Shift gate inputs, CV Out and EOSG.
 
 ## Controls
@@ -61,6 +61,18 @@ Morph CV is 0–5 V. The chord ratios default to 2, 3 and 4 (octave, octave and 
 
 Chooses the next splice. The splices are spread evenly across the knob and the 0–5 V CV. By default the change happens at the end of the current gene; the **Options** menu can make it immediate. Organize always takes priority over SHIFT.
 
+### Wild
+
+How far the tape strays from Slide. What was just played decides where it plays from next, so the same patch takes a different path each time.
+
+- Each new gene starts somewhere between the Slide position and a point further on. At 25 % that is up to a quarter of the splice away; fully clockwise it is anywhere.
+- With Gene fully counterclockwise the whole splice loops, and some passes start late: about one in four at 25 %, every pass fully clockwise. A late pass runs on through the join and lasts as long as any other, so the loop stays in time.
+- A rising edge at Play restarts from a new place as well.
+- An overdub keeps its place: a looping splice does not jump while it is being recorded into.
+- At zero, playback always starts at Slide.
+
+The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
+
 ## Buttons
 
 Single presses act on release, except stopping a recording, which acts on press.
@@ -87,7 +99,7 @@ Deletes are locked while recording, while a reel is loading or saving, and while
 |---|---|
 | In L / In R | Stereo input; the right input copies the left when unpatched. |
 | Clock | Arms recording to start and stop on the next pulse, steps genes, and drives time-stretch. |
-| Play | Normalled high. High loops; low stops at the end of the gene or splice; a rising edge restarts at the Slide point. |
+| Play | Normalled high. High loops; low stops at the end of the gene or splice; a rising edge restarts at the Slide point (further on with Wild). |
 | Rec, Splice, Shift | Gate versions of the buttons (1.0/2.5 V thresholds). Splice with SHIFT held deletes the next marker. |
 | Out L / Out R | Stereo output. |
 | CV Out | 0–8 V. The average energy of the output (about 7.5 V for a full-level sine), or a ramp across each gene. |

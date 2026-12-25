@@ -29,6 +29,7 @@ Wobble oscillator ──(sampled)──> S&H <── S&H In (or the S&H's own ou
 - **Spread** sets how far each new sample can jump from the last. Fully clockwise, each sample is taken from the internal source over the whole 0–10 V range. Counterclockwise, the new sample is pulled towards the previous one, so values cluster and drift. With **S&H In** patched, Spread instead crossfades between the external signal (counterclockwise) and the internal source (clockwise).
 - **Wobble** sets the loop time of the phase-locked loop, from about 20 ms to 1 s. Counterclockwise is fast, chirpy and ringing. Clockwise is slow and heavily damped, so Wobble CV lags behind Smooth.
 - **Speed** sets the internal clock from about one pulse a minute to about 40 Hz. It also sets the lag time of Smooth.
+- **Wild** sets how hard Wobble CV pulls on the internal clock that drives it. At the start of each cycle a high Wobble CV shortens the cycle and a low one lengthens it, so time bunches up and hesitates. Fully clockwise, cycles run from about half to twice their set length and sometimes beyond. At zero the clock is perfectly regular. Smooth's lag follows the same bent clock. The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
 - **Speed CV** and **AMT** add to Speed. The input is unipolar (0–8 V) and is normalled to +8 V, so with nothing patched AMT alone can push the clock up to about 200 Hz.
 - **Sample** button: press to take a sample at once; keep it held to freeze the S&H and Burst. The internal clock keeps running.
 
@@ -36,7 +37,7 @@ Wobble oscillator ──(sampled)──> S&H <── S&H In (or the S&H's own ou
 
 - **S&H In** — external signal for the S&H (±10 V, audio allowed).
 - **Steer** — CV or audio (±10 V). It shifts the Smooth oscillator's pitch and nudges Wobble CV up or down. Its zero crossings also enter the phase detector and the ring modulator, so audio at Steer drags the loop around and roughens Ring.
-- **Speed CV** — see above.
+- **Speed CV** and **Wild CV** — see above.
 - **Ext Clk** — clocks the S&H only. Rising edges above 1 V count, with hysteresis down to 0.4 V. The internal clock and Burst are unaffected.
 
 ## Outputs
@@ -63,6 +64,7 @@ The audio outputs are band-limited on every hard edge.
 
 ## Notes
 
+- For a steady master clock, set Wild to zero. With **Ext Clk** patched the S&H follows the external clock, while Wild still bends Int Clk, Burst and the lag.
 - Slow clocks expose a slight hold leak of a few millivolts per second, including while frozen.
 - At fast clock rates every CV output turns into a noisy audio-rate signal.
 - The panel LEDs show the S&H clock, the internal clock, Burst and the Stepped level. The display traces Stepped (yellow), Smooth (teal) and Wobble CV (orange).

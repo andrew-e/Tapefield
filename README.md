@@ -16,6 +16,10 @@ A VCV Rack plugin of seven instruments for tape, microsound, spatial texture, ra
 
 Each module has a manual in [`docs/`](docs).
 
+### Wild
+
+Every module has a **Wild** knob with a CV input. It lets the module take decisions of its own, chosen by what it has just played: where the tape goes next, how the network is wired, how long a clock cycle lasts, which output a signal takes. New modules start at 25 %. At zero each module does exactly what its other controls say, which is what you want for tuned pings, a steady master clock or exact routing.
+
 ## Quick starts
 
 ### Reelweave

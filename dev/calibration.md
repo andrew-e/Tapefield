@@ -2,6 +2,19 @@
 
 Many tapers, filter curves and time constants are tuned by ear and by the unit tests rather than measured. This file lists where each one lives, so a later tuning pass (against recordings, impulse responses or measurements) can change them in one place. The tests in `tests/` pin the behaviour that should not drift while tuning.
 
+## Wild (all modules)
+
+| What | Where | Current value |
+|---|---|---|
+| Default | `WILD_DEFAULT` in `src/dsp/Wild.hpp` | 0.25 |
+| Glide of continuous depths | `WILD_SMOOTH_SECONDS` | 10 ms |
+| Time at zero before decisions are undone | `WILD_HOME_SECONDS` | 0.5 s |
+| Divergence of the decision map | `WILD_FOLD` | × 7.7 per decision |
+| Onset envelopes | `WildOnset` | 2 ms and 80 ms, ratio 1.8 |
+| CV | `wildAmount()` in `src/plugin.hpp` | knob + CV / 10 V |
+
+Open questions: every amount below was set by measurement (how far apart two nearly identical renders end up, and how far the result is from Wild at zero) and not yet by long listening.
+
 ## Reelweave
 
 | What | Where | Current value |
@@ -15,6 +28,9 @@ Many tapers, filter curves and time constants are tuned by ear and by the unit t
 | EOSG pulse | `EOSG_SECONDS` in `src/dsp/TapeEngine.cpp` | 8 ms |
 | Input gain steps | `Reelweave::inputGainDb()` | −3, 0, +6, +12 dB |
 | Time-stretch clock window | `TapeEngine::process()` | 1/18 s to 3.5 s |
+| Wild memory | `WILD_MEMORY_SECONDS`, `WILD_MEMORY_GAIN` in `src/dsp/TapeEngine.cpp` | 50 ms, 37 per 5 V |
+| Wild gene start | `wildAnchor()` | up to Wild × splice length after Slide |
+| Wild passes (whole splice) | `wildPass()` | chance = Wild; start up to Wild × splice late; length unchanged |
 
 Open questions: the exact shape of the reverse half of Vari-Speed, the gap length at full CCW Morph, and whether pan width should start before three copies.
 
@@ -32,6 +48,8 @@ Open questions: the exact shape of the reverse half of Vari-Speed, the gap lengt
 | Feedback control threshold | `kAgcThreshold` | 0.35 |
 | Weave stage breakpoints | `updateControl()` | taps 0–0.15, stages 0.15/0.42/0.70/1.0 |
 | Early reflections | `EARLY_RATIOS`, `EARLY_GAINS` | four taps, 2.1 ms base |
+| Wild stretch and glide | `kWildStretchOct`, `kWildGlideSeconds` | ±1.2 octaves × Wild, 30 ms |
+| Wild hit detection | `kWildHitLevel`, `kWildHitGap` | 0.08, 90 ms |
 
 Open questions: the stage breakpoints along Weave, early-reflection timing, and the feedback-control release time.
 
@@ -48,6 +66,7 @@ Open questions: the stage breakpoints along Weave, early-reflection timing, and 
 | Smooth-oscillator wave shape | `kSharkPeak`, `kSharkCurve` | 75 % rise, curve 3 |
 | Wobble loop time | `updateCoefficients()` | 20 ms × 50^Wobble |
 | Burst rule | process step 9 | Wobble CV > Smooth + 0.05 V, or random runs |
+| Wild clock pull | `kWildClockOct` | 0.5 octave per volt of Wobble CV from 5 V, × Wild |
 
 Open questions: loop damping across the Wobble range, the Smooth cutoff ratio, and burst-run lengths.
 
@@ -65,6 +84,9 @@ Open questions: loop damping across the Wobble range, the Smooth cutoff ratio, a
 | Noise floor | `noiseFloor`, menu | −96 dB |
 | Fast-reversal block | process, "Read" section | 70 samples at 50,176 Hz |
 | Doppler depth | delay targets section | ±3.3 % per volt (linear Zones) |
+| Wild multiples | `MISHEAR` | 1, ½, 1½, ⅔, 1, ¾, 1¼, ¼ |
+| Wild chances per repeat | `kWildChance`, `kWildReturn` | new multiple 0.75 × Wild; back in time 0.75 × (1 − Wild) |
+| Wild shortest repeat | `kWildMinSeconds` | 20 ms |
 
 Open questions: Color filter curves (best fitted to impulse responses at each breakpoint), Smear depth and modulation, and the limiter knee.
 
@@ -103,6 +125,8 @@ Constants live in `src/dsp/SpectralEngine.hpp` (class constants) and at the top 
 | Odd/Even saturation | `softClip()` | linear to 1.2 (6 V), shoulder to 1.6 (8 V); Odd + Even normal soft-limits above 8 V |
 | Interval light | `tuningFor()`, `TUNING_CENTS` | ±8 cents of 0/701.955/498.045 cents (green), 386.314/884.359 cents (red), octave-folded |
 | Default array | `fillDefaultArray()` | sine → saw → square → pulse (duty 50 % → 10 %) over 1024 spectra |
+| Wild intervals | `kWildEven`, `kWildChaos` in `src/dsp/SpectralEngine.cpp` | Even: ±12, +7, −5, +19 semitones; Chaos: 0, 7, −5, 12, 3, −12, 10, −2 × Wild × Slide (at least 0.25) |
+| Wild decisions | `WILD_NOTE_RATIO`, `WILD_NOTE_GAP`, `WILD_DWELL_*`, `wildSide()` | on a 0.8-semitone change or a clock, 50 ms apart at least; otherwise every 1–5 s; Slide ±0.5 × Wild |
 
 Open questions: the Focus laws and the Noise and Chaos models are calibrated by ear and against the tests, not against reference recordings.
 
@@ -135,6 +159,10 @@ Constants live in `src/dsp/QuadPeakEngine.hpp` and `src/dsp/Halfband.hpp`.
 | Accent sweep | `ACCENT_SWEEP_OCT/DAMP`, `ACCENT_DECAY_SECONDS` | +1 oct and damping × 0.5 at the edge, 150 ms decay |
 | Accent ping | `ACCENT_PING`, `kPingSeconds` | 0.5 (2.5 V) for 0.25 ms |
 | Oversampling | `Upsampler2x`, `Decimator2x` | polyphase IIR halfband, 8 coefficients, transition 0.04 fs; 1×, 2× (default) or 4× |
+| Wild throw and reach | `WILD_THROW_OCT`, `WILD_REACH_OCT` | 5 octaves wide × Wild, at most ±3 octaves × Wild from the knobs |
+| Wild drift and return | `WILD_HUNT_OCT_PER_S`, `WILD_RETURN_PER_S`, `WILD_REIN_PER_S` | 2.5 octaves/s × Wild towards the energy, 0.5/s back, 10/s when out of reach |
+| Wild spacing | `WILD_ELBOW_OCT`, `WILD_ELBOW_PER_S` | peaks closer than 0.45 octave push apart |
+| Wild hit detection | `WILD_HIT_LEVEL`, `WILD_HIT_GAP`, `WILD_THROW_GAP` | 0.08, 90 ms; accents at least 20 ms apart |
 
 Measured (Linux x86-64 container, `tests/quadfilterweave_tests.cpp`):
 
@@ -156,6 +184,8 @@ Constants live in `src/dsp/RouterEngine.hpp`.
 | LED decay | `LED_DECAY_SECONDS` | 80 ms |
 | Blue LED | `computeCoefficients()` | output with the larger weight for input 1; off when everything is off |
 | Output | `Jumbleweave::process()` | linear, not limited |
+| Wild swaps | `decide()`, `WILD_RETURN` | swap with chance Wild; otherwise one signal goes home with chance 0.75 × (1 − Wild) |
+| Wild timing | `WILD_HIT_LEVEL`, `WILD_HIT_GAP`, `WILD_WAIT_SECONDS`, `WILD_FADE_SECONDS` | hit 0.05, 60 ms apart; waits for −6 dB or 250 ms; 5 ms crossfade |
 
 Pinned by `tests/jumbleweave_tests.cpp`: identity at Rotate 0 / Blend 0; one step clockwise sends input 1 to output 2; past ±5 steps no input returns to its own output and the level falls to zero at the end; per-input gain sum 1 within ±5 steps; cached and freshly computed matrices agree; a one-step knob jump glides over several milliseconds; audio-rate CV passes unsmoothed.
 

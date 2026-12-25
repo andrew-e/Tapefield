@@ -4,6 +4,19 @@ Every module keeps its DSP in a Rack-independent engine under `src/dsp/`, so the
 
 No engine allocates, locks or does file I/O in `process()`.
 
+## Wild
+
+`src/dsp/Wild.hpp` holds the parts every engine shares. `WildAmount` turns the knob-plus-CV value into `now` (the raw amount, read when a decision is taken, so a CV pulse that arrives with its trigger counts), `smooth` (the same glided over 10 ms, for depths that apply all the time) and `home()` (true after half a second at zero). `WildFold` picks the next decision: it folds a scaled memory of the engine's own sound into its last value, `x = frac(heard + 7.7 x + 0.29)`. The map is deterministic but stretches differences, so a tiny change in what was heard soon gives different decisions. `WildOnset` finds strong hits.
+
+Rules for every engine:
+
+- At zero, once `home()`, the output is bit-identical to the engine without Wild. Tests compare the state or the output with the plain engine.
+- A decision changes something slow or discrete (a position, an interval, an order), not the waveform: audio-rate feedback was tried and made the waveforms differ without making them sound different.
+- Decisions are undone smoothly when Wild goes to zero, and depths follow `smooth`, so Wild CV does not click.
+- The Rack modules seed the fold from Rack's random source when they are created, so every instance takes its own path.
+
+`configWild()`, `wildAmount()` and `migrateWild()` in `src/plugin.hpp` give the seven modules the same knob, CV scaling and default. `migrateWild()` runs after `Module::paramsFromJson()` and sets Wild to zero when the patch or preset has no value for it.
+
 ## UI snapshots
 
 Each module writes a small snapshot struct into one of two buffers and bumps a sequence counter. Widgets read it with `readSnapshot()` (`src/plugin.hpp`), which retries if the audio thread wrote during the copy. Displays therefore never block the audio thread and never see a torn snapshot.

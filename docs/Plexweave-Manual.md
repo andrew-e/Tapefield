@@ -25,11 +25,12 @@ In L/R ─> mono normalling ─> Level ─> Send gate (3 ms ramp) ─> input dif
 - **Decay** — feedback. By default it sets the gain per trip around the network, so the number of audible repeats stays the same when Size changes. The top of the range passes unity: the network sustains indefinitely and a level-dependent gain control keeps it bounded without hard clipping.
 - **Color** — a tilt on every pass through the network and on the output. Counterclockwise darkens, clockwise brightens. Neutral is about 12:30.
 - **Skew** and **Mode** — Skew sets the depth; Mode cycles off → inverse (yellow) → tandem (green). Inverse pushes the left channel's Weave, Size and Color up and the right channel's down. Tandem pushes both channels up together, offsetting all three controls at once. Skew changes are smoothed, so the button can be pressed while audio runs.
+- **Wild** — each strong hit rearranges the network. The eight path lengths are dealt out in a new order and the whole space stretches or shrinks by up to about an octave, depending on what is still ringing. The change takes about 30 ms, so a ringing tail bends in pitch. Low settings detune and shift the space a little; high settings give nearly every hit its own room. At zero the network only changes when you change it. The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
 
 ## Inputs and outputs
 
 - **In L / In R** — patch only the left for mono-to-stereo, only the right to feed both sides, or both for stereo.
-- **CV row** — one bipolar input and attenuverter each for Mix, Link, Weave, Size, Diffuse, Decay and Color. ±10 V at full attenuverter sweeps the whole range.
+- **CV row** — one bipolar input and attenuverter each for Mix, Link, Weave, Size, Diffuse, Decay and Color. ±10 V at full attenuverter sweeps the whole range. **Wild** CV, at the end of the row, has no attenuverter.
 - **Send** — gate, normalled open. When low, no new sound enters the network but the dry signal still passes. The gate ramps over 3 ms, so clocked Send does not click.
 - **Out L / Out R** — when only one output is patched it carries a mono sum.
 - **CV Out** — envelope follower, 0–8 V, following the wet signal by default.
@@ -51,5 +52,6 @@ The network display shows the shortest delay time, the current repeat time, the 
 - **Clustered echoes:** Weave around 2:00, Size 1:00, Decay 11:00, Diffuse low.
 - **Dub repeat:** Weave fully clockwise, Size to taste, Decay 1:00, Send clocked by a gate.
 - **Wide motion:** Link around 2:00, Skew inverse, a slow LFO into Size or Weave.
+- **A room per hit:** Weave around 11:00, Decay 2:00, Diffuse low, Wild past 2:00, short sounds with gaps between them.
 
 Short percussive sources make the topology changes easiest to hear.

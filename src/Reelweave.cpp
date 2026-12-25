@@ -8,6 +8,7 @@
 #include "dsp/MorphMap.hpp"
 #include "dsp/VariSpeedMap.hpp"
 #include "io/WavReel.hpp"
+#include "plugin.hpp"
 #include "ui/ReelweaveWidget.hpp"
 
 namespace tapefield {
@@ -127,7 +128,11 @@ Reelweave::Reelweave() {
 	for (int i = 0; i < RETIRE_SLOTS; ++i)
 		retired[i].store(nullptr);
 	currentState.store(makeEmptyState());
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"How far the tape strays. What was just played picks where the next gene starts, up to the whole splice away from Slide. "
+		"When the whole splice loops, some passes start late. Zero is the plain module.");
 	engine.setHostRate(48000.f);
+	engine.fold.seed(random::uniform());
 	worker = std::thread([this]() { workerLoop(); });
 }
 
@@ -933,6 +938,11 @@ json_t* Reelweave::dataToJson() {
 	return rootJ;
 }
 
+void Reelweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
+}
+
 void Reelweave::dataFromJson(json_t* rootJ) {
 	auto str = [](json_t* j) -> std::string {
 		const char* s = j ? json_string_value(j) : nullptr;
@@ -1123,6 +1133,7 @@ void Reelweave::process(const ProcessArgs& args) {
 	TapeControls c;
 	c.sos = params[SOS_PARAM].getValue();
 	c.gene = params[GENE_PARAM].getValue();
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 	c.variSpeed = params[VARI_PARAM].getValue();
 	c.morph = params[MORPH_PARAM].getValue();
 	c.slide = params[SLIDE_PARAM].getValue();

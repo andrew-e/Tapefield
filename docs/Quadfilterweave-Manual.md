@@ -49,6 +49,7 @@ Spread settings and a mono input, the two outputs are identical.
 | Res CV + RES | Resonance CV through a bipolar CV amount |
 | SL CV + SL, SR CV + SR | Spread CVs through bipolar CV amounts. When the Spread R CV jack is unpatched it receives the Spread L CV, so one source moves both sides with independent depth and polarity |
 | Accent A / B | Accent inputs (see below) |
+| Wild + CV | Lets the peaks leave the knobs (see below) |
 
 The tooltips show Level in dB, Resonance as Q (or "negative"), and Spread in
 octaves.
@@ -98,6 +99,23 @@ or a resonator.
 At audio rate the switching produces sidebands and gritty, vocal tones. The menu
 offers **Sweep only**, **Switch only** and **Off**.
 
+## Wild
+
+Wild lets the four peaks leave the positions the knobs give them.
+
+- Each rising edge at **Accent A** or **Accent B** throws its two peaks somewhere
+  new, chosen by what is ringing at that moment.
+- With neither accent patched (or with the accents turned off in the menu),
+  strong hits in the audio do the throwing, lower and upper peaks in turn.
+- Between throws the peaks drift towards the energy in the sound, push each
+  other apart when they get close, and slowly return to the knobs.
+
+A peak can stray up to about three octaves at full Wild and under an octave at
+25 %. The display shows where the peaks are. At zero they sit exactly where the
+knobs put them, so set Wild to zero for tuned pings and exact 1 V/oct tracking.
+
+The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
+
 ## Context menu
 
 - **Accent inputs** — Switch, ping and sweep (default); Sweep only; Switch only;
@@ -111,7 +129,7 @@ offers **Sweep only**, **Switch only** and **Off**.
 - The cores are TPT (zero-delay feedback) state-variable filters; the resonance
   law, level law and accent behaviour are calibrated choices listed in
   `dev/calibration.md`.
-- Frequency CV tracks exactly 1 V/oct.
+- Frequency CV tracks exactly 1 V/oct with Wild at zero.
 - The display shows the two pairs' low-pass responses and the four peak
   positions.
 - Polyphonic cables: the audio inputs sum their channels; CV and accent inputs
@@ -123,7 +141,7 @@ offers **Sweep only**, **Switch only** and **Off**.
 - **Mono to stereo:** L input, both LP outputs, Level at unity, Resonance 10:00,
   Spread L 10:00 and Spread R 2:00.
 - **Ping resonator:** Resonance 1:00, Level low, a trigger into L, Frequency
-  tuned to the note. Spread both fully counterclockwise for one pitch, or apart
+  tuned to the note, Wild at zero. Spread both fully counterclockwise for one pitch, or apart
   for a chord.
 - **Formant:** Resonance 1:00–2:00, Frequency around 500 Hz, both Spreads high
   and different, BP outputs.
@@ -139,6 +157,6 @@ offers **Sweep only**, **Switch only** and **Off**.
 
 - 20 HP.
 - 4 filter cores, 12 dB/oct.
-- 9 parameters, 10 inputs, 8 outputs.
+- 10 parameters, 11 inputs, 8 outputs.
 - 2x oversampling by default (about 3–4% of one 48 kHz core).
 - No allocation, locking or file access on the audio thread.

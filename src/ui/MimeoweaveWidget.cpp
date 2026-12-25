@@ -43,6 +43,7 @@ struct PanelLabels : Widget {
 		nvgText(args.vg, mm2px(70.f), mm2px(39.0f), "ZONE", NULL);
 		nvgText(args.vg, mm2px(25.f), mm2px(57.0f), "RATE", NULL);
 		nvgText(args.vg, mm2px(55.f), mm2px(57.0f), "COLOR", NULL);
+		nvgText(args.vg, mm2px(70.f), mm2px(57.0f), "WILD", NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xb8, 0xc8));
 		nvgFontSize(args.vg, mm2px(1.85f));
@@ -60,9 +61,9 @@ struct PanelLabels : Widget {
 		float row1X[] = {8, 21, 34, 47, 60, 73};
 		for (int i = 0; i < 6; ++i)
 			nvgText(args.vg, mm2px(row1X[i]), mm2px(105.0f), row1[i], NULL);
-		const char* row2[] = {"DOPPLER", "HOLD", "FLIP", "TEMPO", "RATE OUT"};
-		float row2X[] = {8, 21, 34, 47, 60};
-		for (int i = 0; i < 5; ++i)
+		const char* row2[] = {"DOPPLER", "HOLD", "FLIP", "TEMPO", "RATE OUT", "WILD"};
+		float row2X[] = {8, 21, 34, 47, 60, 73};
+		for (int i = 0; i < 6; ++i)
 			nvgText(args.vg, mm2px(row2X[i]), mm2px(118.0f), row2[i], NULL);
 	}
 };
@@ -154,6 +155,7 @@ MimeoweaveWidget::MimeoweaveWidget(Mimeoweave* module) {
 	addParam(createParamCentered<RoundBlackKnob>(P(70, 46), module, Mimeoweave::ZONE_PARAM));
 	addParam(createParamCentered<RoundBlackKnob>(P(25, 64), module, Mimeoweave::RATE_PARAM));
 	addParam(createParamCentered<RoundBlackKnob>(P(55, 64), module, Mimeoweave::COLOR_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(70, 64), module, Mimeoweave::WILD_PARAM));
 
 	addParam(createParamCentered<VCVButton>(P(18, 80), module, Mimeoweave::HOLD_PARAM));
 	addParam(createParamCentered<VCVButton>(P(40, 80), module, Mimeoweave::FLIP_PARAM));
@@ -178,6 +180,7 @@ MimeoweaveWidget::MimeoweaveWidget(Mimeoweave* module) {
 	addInput(createInputCentered<PJ301MPort>(P(34, 113), module, Mimeoweave::FLIP_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(47, 113), module, Mimeoweave::TEMPO_INPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(60, 113), module, Mimeoweave::RATE_OUTPUT));
+	addInput(createInputCentered<PJ301MPort>(P(73, 113), module, Mimeoweave::WILD_CV_INPUT));
 
 	// 18 HP: the control layout is centred in a wider panel than the original 16 HP draft.
 	const float offset = mm2px(5.08f);

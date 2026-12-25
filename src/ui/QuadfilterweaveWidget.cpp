@@ -61,6 +61,7 @@ struct PanelLabels : Widget {
 		nvgText(vg, mm2px(72.f), mm2px(41.f), "RES", NULL);
 		nvgText(vg, mm2px(32.f), mm2px(85.5f), "SPREAD L", NULL);
 		nvgText(vg, mm2px(72.f), mm2px(85.5f), "SPREAD R", NULL);
+		nvgText(vg, mm2px(91.f), mm2px(85.5f), "WILD", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.2f));
@@ -68,6 +69,7 @@ struct PanelLabels : Widget {
 		nvgText(vg, mm2px(76.f), mm2px(67.5f), "RES", NULL);
 		nvgText(vg, mm2px(20.f), mm2px(95.5f), "SL", NULL);
 		nvgText(vg, mm2px(80.f), mm2px(95.5f), "SR", NULL);
+		nvgText(vg, mm2px(91.f), mm2px(90.8f), "CV", NULL);
 
 		nvgFillColor(vg, kAmber);
 		nvgFontSize(vg, mm2px(1.35f));
@@ -207,6 +209,8 @@ QuadfilterweaveWidget::QuadfilterweaveWidget(Quadfilterweave* module) {
 	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 48.f), module, Quadfilterweave::Q_PARAM));
 	addParam(createParamCentered<RoundBlackKnob>(P(32.f, 78.f), module, Quadfilterweave::SPREAD_L_PARAM));
 	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 78.f), module, Quadfilterweave::SPREAD_R_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(91.f, 78.f), module, Quadfilterweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(91.f, 96.5f), module, Quadfilterweave::WILD_CV_INPUT));
 	addParam(createParamCentered<Trimpot>(P(44.f, 64.f), module, Quadfilterweave::FREQ1_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(P(76.f, 64.f), module, Quadfilterweave::Q_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(P(20.f, 92.f), module, Quadfilterweave::SPREAD_L_ATT_PARAM));

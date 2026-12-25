@@ -8,6 +8,8 @@
 #include <mutex>
 #include <vector>
 
+#include "Wild.hpp"
+
 namespace tapefield {
 
 static const int SPECTRAL_PARTIALS = 128;
@@ -94,6 +96,8 @@ struct SpectralControls {
 	float fmA; // 0..1, B core -> A banks
 	float fmB; // 0..1, A core -> B banks
 
+	float wild; // 0..1, knob plus CV
+
 	bool clockConnected[2];
 	bool evenConnected[2];
 
@@ -114,6 +118,7 @@ struct SpectralControls {
 		}
 		fmA = 0.f;
 		fmB = 0.f;
+		wild = 0.f;
 	}
 };
 
@@ -299,6 +304,13 @@ public:
 	static constexpr float TUNING_CENTS = 8.f;
 	static constexpr float ANALYSIS_BW_MIN = 0.5f;  // Live capture band at Focus 0, x analysis fundamental
 	static constexpr float ANALYSIS_BW_OCT = 1.3f;  // ...widening by this many octaves at full Focus
+	// Wild.
+	static constexpr float WILD_GLIDE_SECONDS = 0.012f; // glide to a new interval or array position
+	static constexpr float WILD_NOTE_RATIO = 1.047f;    // a pitch change this large (0.8 semitone) is a new note
+	static constexpr float WILD_NOTE_GAP = 0.05f;       // s, shortest time between prompted decisions
+	static constexpr float WILD_DWELL_MIN = 1.f;        // s, unprompted decisions (a held note)...
+	static constexpr float WILD_DWELL_RANGE = 4.f;      // ...come after 1 to 5 s
+	static constexpr float WILD_CHAOS_SLIDE = 0.25f;    // Chaos: the least Slide the pairs argue with
 
 	// Options. The Rack module changes them only from the audio thread.
 	int mode[2];
@@ -428,11 +440,23 @@ private:
 		int lastMode;
 		uint32_t rng;
 		int blockCounter;
+		// Wild.
+		WildFold fold;
+		float heardOdd = 0.f, heardEven = 0.f; // low-passed memory of the banks
+		float wildDwell = 0.f;                 // s until an unprompted decision
+		float wildSince = 1.f;
+		float wildNoteHz = 0.f;
+		bool wildClock = false;
+		float slideTo = 0.f, slideNow = 0.f;   // offset on Slide (Array, Noise)
+		float evenTo = 0.f, evenNow = 0.f;     // interval of the Even bank, octaves
+		float bendTo[2] = {0.f, 0.f};          // Chaos: interval of each pair, octaves
+		float bendNow[2] = {0.f, 0.f};
 
 		Side();
 	};
 
 	Side sides[2];
+	WildAmount wild;
 	int64_t sampleCounter;
 	bool pendingClock[2];
 	bool pendingExternal[2];
@@ -440,6 +464,7 @@ private:
 	int deleteRequest[2];
 
 	void initSide(int s);
+	void wildSide(int s, float f0, SpectralControls& c);
 	void controlBlock(int s, float f0, const SpectralControls& c);
 	void processSide(int s, float f0, const SpectralControls& c, float fmDepth, float fmHz,
 		float fmMod, bool syncOdd, float syncFracOdd, bool syncEven, float syncFracEven, SpectralOutputs& out);

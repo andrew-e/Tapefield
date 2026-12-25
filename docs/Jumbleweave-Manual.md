@@ -48,6 +48,25 @@ Blend is normalised: whatever the setting, each input's levels across the six
 outputs add up to one. At full Blend each output therefore carries the average
 of the six inputs.
 
+## Wild
+
+After a strong hit on any input, the router may swap two of its outputs, or put
+one back where it belongs. The hit itself decides which. The swap waits until
+the hit has died away (at most a quarter of a second), so gates and notes are
+not cut in two: the next one simply comes out somewhere else.
+
+- **At 25 %** most signals are at home most of the time, with a swap now and then.
+- **Fully clockwise** nearly every hit swaps something and the routing rarely
+  returns to normal.
+- **At zero** the routing is exactly what Rotate and Blend say. If outputs are
+  swapped when Wild reaches zero, they return within half a second.
+
+Swaps act after Rotate and Blend. No signal is lost or doubled: the six routed
+signals are only dealt out in another order. Steady CV with no hits never causes
+a swap. The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
+
+**For exact routing of clocks, gates or pitch, set Wild to zero.**
+
 ## CV
 
 **Rotate CV** and **Blend CV** each have a bipolar **CV amount** trimmer, and
@@ -65,7 +84,7 @@ Neither CV is smoothed, so both work at audio rate. The knobs are smoothed over
 - **In 1–6** — any signal. Unpatched inputs are 0 V; there is no normalling.
 - **Out 1–6** — the matrix sums. Outputs are not limited.
 - **Lights** — each output has a light: **blue** marks the output that input 1
-  is mainly routed to, **green** shows positive and **red** negative activity.
+  is mainly routed to (including Wild swaps), **green** shows positive and **red** negative activity.
   The blue light goes out when Rotate is fully off.
 
 Polyphonic cables are routed channel by channel: each output carries as many
@@ -76,7 +95,7 @@ module is bypassed, each input passes to the output with the same number.
 
 - **Rotate at zero Blend** — Clean positions, short crossfades (default), or
   Continuous crossfade.
-- **Reset routing (1 to 1)** — Rotate to noon and Blend to zero, with a short
+- **Reset routing (1 to 1)** — Rotate to noon, Blend and Wild to zero, with a short
   glide; it can be undone.
 
 ## Common uses
@@ -110,6 +129,6 @@ module is bypassed, each input passes to the output with the same number.
 ## Specifications
 
 - 12 HP.
-- 6 inputs, 6 outputs, 2 CV inputs, 4 parameters.
+- 6 inputs, 6 outputs, 3 CV inputs, 5 parameters.
 - 36 VCA gains, DC-coupled, polyphonic.
 - No allocation or locking on the audio thread.

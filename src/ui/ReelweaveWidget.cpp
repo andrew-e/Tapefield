@@ -16,14 +16,15 @@ Vec P(float x, float y) {
 }
 
 // Panel layout (mm). Gene/Slide/Organize on the left, the transport in the
-// middle, texture (Morph/SOS) on the right, and every jack along the bottom.
+// middle, texture (Morph/SOS/Wild) on the right, and every jack along the bottom.
 namespace L {
 const Vec GENE(17, 56), SLIDE(17, 79), ORGANIZE(17, 101);
 const Vec GENE_ATT(32, 51), GENE_CV(32, 61), SLIDE_ATT(32, 74), SLIDE_CV(32, 84), ORGANIZE_CV(32, 101);
 const Vec VARI(61, 62), VARI_ATT(53, 79), VARI_CV(69, 79);
 const Vec MORPH(105, 56), SOS(105, 79), MORPH_CV(90, 56), SOS_CV(90, 79);
-const Vec REC(48, 96), SPLICE(61, 96), SHIFT(74, 96);
-const Vec CLOCK(90, 101), PLAY(105, 101);
+const Vec REC(48, 92), SPLICE(61, 92), SHIFT(74, 92);
+const Vec CLOCK(53, 104), PLAY(69, 104);
+const Vec WILD(105, 101), WILD_CV(90, 101);
 const float JY = 117.f;
 const float IN_L = 9, IN_R = 20, REC_IN = 37, SPLICE_IN = 49, SHIFT_IN = 61, CV_OUT = 77, EOSG = 89, OUT_L = 102, OUT_R = 113;
 } // namespace L
@@ -52,12 +53,13 @@ struct PanelLabels : Widget {
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, nvgRGB(0xd8, 0xa5, 0x72));
 		nvgFontSize(vg, mm2px(2.5f));
-		label(vg, L::GENE.x, L::GENE.y - 9.5f, "GENE");
-		label(vg, L::SLIDE.x, L::SLIDE.y - 9.5f, "SLIDE");
-		label(vg, L::ORGANIZE.x, L::ORGANIZE.y - 9.5f, "ORGANIZE");
+		label(vg, L::GENE.x, L::GENE.y - 10.4f, "GENE");
+		label(vg, L::SLIDE.x, L::SLIDE.y - 10.4f, "SLIDE");
+		label(vg, L::ORGANIZE.x, L::ORGANIZE.y - 10.4f, "ORGANIZE");
 		label(vg, L::VARI.x, L::VARI.y - 12.f, "VARI-SPEED");
-		label(vg, L::MORPH.x, L::MORPH.y - 9.5f, "MORPH");
-		label(vg, L::SOS.x, L::SOS.y - 9.5f, "S.O.S.");
+		label(vg, L::MORPH.x, L::MORPH.y - 10.4f, "MORPH");
+		label(vg, L::SOS.x, L::SOS.y - 10.4f, "S.O.S.");
+		label(vg, L::WILD.x, L::WILD.y - 10.4f, "WILD");
 		label(vg, L::REC.x, L::REC.y - 5.f, "REC");
 		label(vg, L::SPLICE.x, L::SPLICE.y - 5.f, "SPLICE");
 		label(vg, L::SHIFT.x, L::SHIFT.y - 5.f, "SHIFT");
@@ -71,6 +73,7 @@ struct PanelLabels : Widget {
 		label(vg, L::VARI_ATT.x, L::VARI_ATT.y + 4.5f, "AMT");
 		label(vg, L::MORPH_CV.x, L::MORPH_CV.y + 5.f, "CV");
 		label(vg, L::SOS_CV.x, L::SOS_CV.y + 5.f, "CV");
+		label(vg, L::WILD_CV.x, L::WILD_CV.y + 5.f, "CV");
 		label(vg, L::CLOCK.x, L::CLOCK.y - 5.f, "CLOCK");
 		label(vg, L::PLAY.x, L::PLAY.y - 5.f, "PLAY");
 
@@ -284,6 +287,7 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	addParam(createParamCentered<RoundHugeBlackKnob>(at(L::VARI), module, Reelweave::VARI_PARAM));
 	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::MORPH), module, Reelweave::MORPH_PARAM));
 	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::SOS), module, Reelweave::SOS_PARAM));
+	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::WILD), module, Reelweave::WILD_PARAM));
 	addParam(createParamCentered<Trimpot>(at(L::GENE_ATT), module, Reelweave::GENE_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(at(L::SLIDE_ATT), module, Reelweave::SLIDE_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(at(L::VARI_ATT), module, Reelweave::VARI_ATT_PARAM));
@@ -298,6 +302,7 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	addInput(createInputCentered<PJ301MPort>(at(L::VARI_CV), module, Reelweave::VARI_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(at(L::MORPH_CV), module, Reelweave::MORPH_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(at(L::SOS_CV), module, Reelweave::SOS_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::WILD_CV), module, Reelweave::WILD_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(at(L::CLOCK), module, Reelweave::CLOCK_INPUT));
 	addInput(createInputCentered<PJ301MPort>(at(L::PLAY), module, Reelweave::PLAY_INPUT));
 

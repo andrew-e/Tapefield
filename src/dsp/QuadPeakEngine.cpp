@@ -26,6 +26,16 @@ constexpr float QuadPeakEngine::ACCENT_SWEEP_OCT;
 constexpr float QuadPeakEngine::ACCENT_SWEEP_DAMP;
 constexpr float QuadPeakEngine::ACCENT_DECAY_SECONDS;
 constexpr float QuadPeakEngine::ACCENT_PING;
+constexpr float QuadPeakEngine::WILD_THROW_OCT;
+constexpr float QuadPeakEngine::WILD_REACH_OCT;
+constexpr float QuadPeakEngine::WILD_REIN_PER_S;
+constexpr float QuadPeakEngine::WILD_HUNT_OCT_PER_S;
+constexpr float QuadPeakEngine::WILD_RETURN_PER_S;
+constexpr float QuadPeakEngine::WILD_ELBOW_OCT;
+constexpr float QuadPeakEngine::WILD_ELBOW_PER_S;
+constexpr float QuadPeakEngine::WILD_HIT_LEVEL;
+constexpr float QuadPeakEngine::WILD_HIT_GAP;
+constexpr float QuadPeakEngine::WILD_THROW_GAP;
 
 namespace {
 const float kPi = 3.14159265358979323846f;
@@ -105,6 +115,10 @@ void QuadPeakEngine::reset() {
 		cores[i] = Core();
 	accents[0] = accents[1] = Accent();
 	ping[0] = ping[1] = 0.f;
+	for (int i = 0; i < QUAD_CORES; ++i)
+		hunt[i] = coreLevel[i] = 0.f;
+	hunting = false;
+	onset = WildOnset();
 	lastIn[0] = lastIn[1] = 0.f;
 	for (int i = 0; i < O_COUNT; ++i)
 		lastOut[i] = 0.f;
@@ -123,8 +137,57 @@ void QuadPeakEngine::reset() {
 	status.oversample = oversample;
 }
 
+void QuadPeakEngine::throwPeaks(int pair, float octaves) {
+	// Peaks 0/2 (lower) or 1/3 (upper) land somewhere new, chosen by what is
+	// ringing in all four cores right now.
+	for (int i = pair; i < QUAD_CORES; i += 2) {
+		float x = fold.next(41.f * cores[(i + 1) & 3].svf.bpPrev + 23.f * cores[i].svf.bpPrev);
+		const float reach = WILD_REACH_OCT * wild.now;
+		hunt[i] = clampf(hunt[i] + octaves * (x - 0.5f), -reach, reach);
+	}
+	hunting = true;
+}
+
+void QuadPeakEngine::wander(float oct[QUAD_CORES]) {
+	const float dt = 1.f / sampleRate;
+	// Back to the knobs: slowly while Wild is up, quickly once it is at zero.
+	const float back = std::min(1.f, dt * (wild.home() ? 20.f : WILD_RETURN_PER_S));
+	const float reach = WILD_REACH_OCT * wild.smooth;
+	const float rein = std::min(1.f, dt * WILD_REIN_PER_S);
+	float furthest = 0.f;
+	for (int i = 0; i < QUAD_CORES; ++i) {
+		hunt[i] -= hunt[i] * back;
+		if (wild.now > 0.f && std::fabs(hunt[i]) > reach)
+			hunt[i] -= (hunt[i] - (hunt[i] > 0.f ? reach : -reach)) * rein;
+		hunt[i] = std::isfinite(hunt[i]) ? clampf(hunt[i], -WILD_REACH_OCT, WILD_REACH_OCT) : 0.f;
+		furthest = std::max(furthest, std::fabs(hunt[i]));
+		oct[i] += hunt[i];
+	}
+	if (wild.smooth > 0.f) {
+		for (int i = 0; i < QUAD_CORES; ++i) {
+			for (int j = 0; j < i; ++j) {
+				float gap = oct[i] - oct[j];
+				float overlap = WILD_ELBOW_OCT - std::fabs(gap);
+				if (overlap > 0.f) {
+					float push = wild.smooth * WILD_ELBOW_PER_S * dt * overlap * (gap >= 0.f ? 1.f : -1.f);
+					hunt[i] += push;
+					hunt[j] -= push;
+				}
+			}
+		}
+	}
+	else if (furthest < 1e-4f) {
+		for (int i = 0; i < QUAD_CORES; ++i)
+			hunt[i] = 0.f;
+		hunting = false;
+	}
+}
+
 void QuadPeakEngine::processCores(float inL, float inR, float fs, float o[O_COUNT]) {
-	(void) fs;
+	const bool drifting = wild.smooth > 0.f;
+	const float dtCore = 1.f / fs;
+	const float levelA = std::min(1.f, dtCore / 0.02f);
+	const float drift = wild.smooth * WILD_HUNT_OCT_PER_S * dtCore;
 	float xL = softClip(inL, DRIVE_KNEE, DRIVE_CEIL);
 	float xR = softClip(inR, DRIVE_KNEE, DRIVE_CEIL);
 	float lp[QUAD_CORES], bp[QUAD_CORES], hp[QUAD_CORES], pk[QUAD_CORES];
@@ -138,6 +201,12 @@ void QuadPeakEngine::processCores(float inL, float inR, float fs, float o[O_COUN
 		float kEff = clampf(core.k + K_LEVEL * b * b, 0.5f * K_MIN, K_MAX);
 		core.svf.process(x, core.g, kEff, lp[i], bp[i], hp[i]);
 		pk[i] = x + (1.f - kEff) * bp[i];
+		if (drifting) {
+			// x * lp is positive while the sound sits below this peak and
+			// negative while it sits above, so the peak hunts for energy.
+			coreLevel[i] += (x * x + lp[i] * lp[i] - coreLevel[i]) * levelA;
+			hunt[i] -= drift * x * lp[i] / (coreLevel[i] + 0.002f);
+		}
 	}
 	o[O_LP_L] = softClip(0.5f * (lp[0] + lp[1]), OUT_KNEE, OUT_CEIL);
 	o[O_LP_R] = softClip(0.5f * (lp[2] + lp[3]), OUT_KNEE, OUT_CEIL);
@@ -181,6 +250,8 @@ void QuadPeakEngine::process(const QuadfilterControls& c, QuadfilterOutputs& out
 	const bool useSwitch = accentModel == ACCENT_FULL || accentModel == ACCENT_SWITCH;
 	const bool useSweep = accentModel == ACCENT_FULL || accentModel == ACCENT_SWEEP;
 	const bool usePing = accentModel == ACCENT_FULL;
+	wild.process(c.wild, 1.f / sampleRate);
+	const bool accentsPlay = c.accentConnected && accentModel != ACCENT_OFF;
 	float accOct[2], accDamp[2];
 	for (int a = 0; a < 2; ++a) {
 		Accent& acc = accents[a];
@@ -195,6 +266,11 @@ void QuadPeakEngine::process(const QuadfilterControls& c, QuadfilterOutputs& out
 		acc.env = rising ? 1.f : acc.env * accentDecay;
 		if (acc.env < 1e-6f)
 			acc.env = 0.f;
+		sinceThrow[a] = std::min(1.f, sinceThrow[a] + 1.f / sampleRate);
+		if (rising && accentsPlay && wild.now > 0.f && sinceThrow[a] >= WILD_THROW_GAP) {
+			sinceThrow[a] = 0.f;
+			throwPeaks(a, wild.now * WILD_THROW_OCT);
+		}
 		if (rising && usePing)
 			ping[a] = ACCENT_PING;
 		bool sw = useSwitch && acc.high;
@@ -207,6 +283,14 @@ void QuadPeakEngine::process(const QuadfilterControls& c, QuadfilterOutputs& out
 	float levelGain = levelGainFor(c.level, c.levelCv, c.levelCvConnected);
 	float inL = finiteOr(c.inL, 0.f) * levelGain;
 	float inR = finiteOr(c.inR, 0.f) * levelGain;
+
+	// Wild with no accents patched: strong hits in the audio throw the lower and
+	// upper peaks in turn.
+	bool hit = onset.process(std::fabs(inL) + std::fabs(inR), 1.f / sampleRate, WILD_HIT_LEVEL, WILD_HIT_GAP);
+	if (hit && !accentsPlay && wild.now > 0.f) {
+		throwPeaks(hitPair, wild.now * WILD_THROW_OCT);
+		hitPair ^= 1;
+	}
 
 	// ---- Frequency, Q and Spread (CV is applied every sample, unsmoothed).
 	float freqOct = clampf(c.freq, 0.f, 1.f) * 10.f + finiteOr(c.freq1Att * c.freq1Cv, 0.f) + finiteOr(c.freq2Cv, 0.f);
@@ -222,6 +306,10 @@ void QuadPeakEngine::process(const QuadfilterControls& c, QuadfilterOutputs& out
 	oct[1] = freqOct + spreadL * MAX_SPREAD_OCT + accOct[1];
 	oct[2] = freqOct - spreadR * MAX_SPREAD_OCT + accOct[0];
 	oct[3] = freqOct + spreadR * MAX_SPREAD_OCT + accOct[1];
+	if (hunting || wild.smooth > 0.f) {
+		hunting = true;
+		wander(oct);
+	}
 	float kBase = dampingForQ(qBase);
 	const float fsProc = sampleRate * (float) os;
 	for (int i = 0; i < QUAD_CORES; ++i) {

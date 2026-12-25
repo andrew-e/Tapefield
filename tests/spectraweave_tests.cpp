@@ -620,6 +620,78 @@ static void benchmark() {
 	std::printf("spectraweave: %.0f ns/sample (Live/Live) = %.1f%% of a 48 kHz core\n", ns, ns / 20833.0 * 100.0);
 }
 
+// Wild: in Array mode the Even bank only takes intervals that fuse with the
+// Odd bank, and Sine never moves. Chaos stays bounded. Zero is the plain module.
+static void testWild() {
+	for (int md = 0; md < SPECTRAL_NUM_MODES; ++md) {
+		std::unique_ptr<SpectralEngine> plain(new SpectralEngine), wild(new SpectralEngine);
+		for (SpectralEngine* e : {plain.get(), wild.get()}) {
+			e->prepare(SR);
+			e->seed(3);
+			e->mode[0] = e->mode[1] = md;
+		}
+		SpectralControls c;
+		c.evenConnected[0] = c.evenConnected[1] = true;
+		c.partials[0] = c.partials[1] = 0.5f;
+		if (md == SPECTRAL_LIVE)
+			c.inLevel[0] = c.inLevel[1] = 0.5f;
+		SpectralOutputs a, b;
+		double diff = 0.0, level = 0.0, sine = 0.0;
+		float peak = 0.f;
+		auto run = [&](float amount, float seconds) {
+			diff = level = sine = 0.0;
+			for (int i = 0; i < (int) (SR * seconds); ++i) {
+				c.voct[0] = (float) ((i / 12000) % 5) / 12.f * 3.f;
+				c.audioIn[0] = c.audioIn[1] = 0.4f * (float) std::sin(2.0 * PI_D * 220.0 * i / SR) + 0.2f * (float) std::sin(2.0 * PI_D * 660.0 * i / SR);
+				c.wild = 0.f;
+				plain->process(c, a);
+				c.wild = amount;
+				wild->process(c, b);
+				CHECK(std::isfinite(b.odd[0]) && std::isfinite(b.even[0]));
+				peak = std::max(peak, std::max(std::fabs(b.odd[0]), std::fabs(b.even[0])));
+				diff += std::fabs(a.even[0] - b.even[0]);
+				level += std::fabs(a.even[0]);
+				sine = std::max(sine, (double) std::fabs(a.sine[0] - b.sine[0]));
+			}
+		};
+		run(0.f, 0.5f);
+		CHECK(diff == 0.0);
+		run(1.f, 4.f);
+		CHECK(diff > 0.2 * level);
+		CHECK(sine < 1e-6);
+		CHECK(peak < 1.61f);
+	}
+	// Back at zero the Even bank returns to its own pitch.
+	std::unique_ptr<SpectralEngine> e(new SpectralEngine);
+	e->prepare(SR);
+	SpectralControls c;
+	c.evenConnected[0] = true;
+	c.freq[0] = 0.f;
+	c.voct[0] = voctFor(200.f);
+	SpectralOutputs o;
+	c.wild = 1.f;
+	for (int i = 0; i < 48000 * 3; ++i)
+		e->process(c, o);
+	c.wild = 0.f;
+	for (int i = 0; i < 48000; ++i)
+		e->process(c, o);
+	double onGrid = 0.0, offGrid = 0.0;
+	std::vector<double> y(48000);
+	for (int i = 0; i < 48000; ++i) {
+		e->process(c, o);
+		y[i] = o.even[0];
+	}
+	for (int hz = 100; hz <= 1600; hz += 100) {
+		double re = 0.0, im = 0.0;
+		for (int i = 0; i < 48000; ++i) {
+			re += y[i] * std::cos(2.0 * PI_D * hz * i / SR);
+			im += y[i] * std::sin(2.0 * PI_D * hz * i / SR);
+		}
+		(hz % 400 == 0 ? onGrid : offGrid) += std::sqrt(re * re + im * im);
+	}
+	CHECK(offGrid < 0.01 * onGrid);
+}
+
 int main() {
 	testFrequencyMapping();
 	testPitchTracking();
@@ -637,6 +709,7 @@ int main() {
 	testLiveAnalysis();
 	testModeReentryIsQuiet();
 	testNonFinite();
+	testWild();
 	testBankLoadCopy();
 	testWavIo();
 	benchmark();

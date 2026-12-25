@@ -35,6 +35,7 @@ struct Wobbleweave : Module {
 		SPEED_PARAM,
 		SPEED_ATT_PARAM,
 		DISTURB_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -42,6 +43,7 @@ struct Wobbleweave : Module {
 		INFLUENCE_INPUT,
 		SPEED_CV_INPUT,
 		EXT_CLOCK_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -82,6 +84,7 @@ struct Wobbleweave : Module {
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* root) override;
 	void publishSnapshot();
 };

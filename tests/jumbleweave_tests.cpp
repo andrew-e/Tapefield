@@ -284,6 +284,59 @@ static void testSampleRates() {
 	}
 }
 
+// Wild: outputs are swapped, never lost or doubled; swaps happen between hits,
+// low settings stay mostly at home, and zero restores the plain routing.
+static void testWild() {
+	for (float amount : {0.f, WILD_DEFAULT, 1.f}) {
+		RouterEngine e;
+		e.prepare(SR);
+		RouterControls c;
+		RouterOutputs o;
+		c.wild = amount;
+		int home = 0, total = 0, swaps = 0;
+		int order[ROUTER_CHANNELS] = {0, 1, 2, 3, 4, 5};
+		for (int i = 0; i < 48000 * 120; ++i) {
+			int step = i / 6000;
+			bool gate = i % 6000 < 2400;
+			for (int k = 0; k < ROUTER_CHANNELS; ++k)
+				c.in[k] = gate && (step * (k + 2) + k) % 3 == 0 ? 2.f : 0.f;
+			e.process(c, o);
+			if (i % 6000 == 1200) {
+				// In the middle of a gate each input is in exactly one output.
+				float in = 0.f, out = 0.f;
+				for (int k = 0; k < ROUTER_CHANNELS; ++k) {
+					in += c.in[k];
+					out += o.out[k];
+					CHECK(o.out[k] == 0.f || o.out[k] == 2.f);
+					home += e.outputOrder(k) == k;
+					++total;
+				}
+				CHECK(std::fabs(in - out) < 1e-5f);
+				CHECK(e.outputOrder(e.status.primary) == 0);
+			}
+			for (int k = 0; k < ROUTER_CHANNELS; ++k) {
+				if (e.outputOrder(k) != order[k]) {
+					order[k] = e.outputOrder(k);
+					CHECK(!gate); // never cuts a gate in two
+					++swaps;
+				}
+			}
+		}
+		float athome = (float) home / (float) total;
+		if (amount == 0.f)
+			CHECK(swaps == 0 && athome == 1.f);
+		else if (amount < 0.5f)
+			CHECK(swaps > 0 && athome > 0.6f && athome < 0.98f);
+		else
+			CHECK(swaps > 100 && athome < 0.4f);
+		c.wild = std::numeric_limits<float>::quiet_NaN();
+		for (int i = 0; i < 48000; ++i)
+			e.process(c, o);
+		for (int k = 0; k < ROUTER_CHANNELS; ++k)
+			CHECK(e.outputOrder(k) == k);
+	}
+}
+
 int main() {
 	testIdentity();
 	testRotateDirection();
@@ -297,6 +350,7 @@ int main() {
 	testCacheMatchesFresh();
 	testAudioRateCV();
 	testSampleRates();
+	testWild();
 	if (failures) {
 		std::cerr << failures << " failure(s)\n";
 		return 1;

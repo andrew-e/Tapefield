@@ -522,6 +522,53 @@ static void testRatesAndToggles() {
 	CHECK(maxStep < 1.5f * steadyStep);
 }
 
+// Wild: accents (or, with none patched, strong hits) throw the peaks; they stay
+// within reach and come back exactly to the knobs at zero.
+static void testWild() {
+	for (int patched = 0; patched < 2; ++patched) {
+		QuadPeakEngine e;
+		e.prepare(48000.f);
+		e.accentModel = QuadPeakEngine::ACCENT_SWITCH; // no sweep of its own
+		QuadfilterControls c;
+		c.q = 0.8f;
+		c.freq = knobForHz(800.f);
+		c.accentConnected = patched == 1;
+		QuadfilterOutputs o;
+		float home[QUAD_CORES];
+		float furthest = 0.f;
+		auto run = [&](float wild, float seconds, bool hits) {
+			c.wild = wild;
+			furthest = 0.f;
+			for (int i = 0; i < (int) (48000 * seconds); ++i) {
+				int k = i % 12000;
+				bool gate = hits && patched && k < 480;
+				c.accentA = gate ? 5.f : 0.f;
+				c.accentB = gate && (i / 12000) % 2 ? 5.f : 0.f;
+				c.inL = c.inR = hits ? 0.8f * std::exp(-k / 3000.f) * (float) std::sin(TWO_PI * 220.0 * i / 48000.0) : 0.f;
+				e.process(c, o);
+				CHECK(std::isfinite(o.bpL) && std::fabs(o.bpL) < 2.01f && std::isfinite(o.pkR));
+				if (!hits || k > 600) // not while an accent is held
+					for (int p = 0; p < QUAD_CORES; ++p)
+						furthest = std::max(furthest, std::fabs(std::log2(e.status.peakHz[p] / home[p])));
+			}
+		};
+		for (int p = 0; p < QUAD_CORES; ++p)
+			home[p] = 1.f;
+		run(0.f, 2.f, false);
+		for (int p = 0; p < QUAD_CORES; ++p)
+			home[p] = e.status.peakHz[p];
+		run(0.f, 1.f, true);
+		CHECK(furthest < 0.05f);
+		run(WILD_DEFAULT, 6.f, true);
+		CHECK(furthest > 0.15f && furthest < 1.f);
+		run(1.f, 10.f, true);
+		CHECK(furthest > 0.8f && furthest < QuadPeakEngine::WILD_REACH_OCT + 0.1f);
+		run(0.f, 3.f, false);
+		run(0.f, 0.1f, false);
+		CHECK(furthest < 1e-5f);
+	}
+}
+
 int main() {
 	testSVFResponse();
 	testHalfband();
@@ -540,6 +587,7 @@ int main() {
 	testPeakPass();
 	testAccents();
 	testRatesAndToggles();
+	testWild();
 	if (failures) {
 		std::cerr << failures << " failure(s)\n";
 		return 1;

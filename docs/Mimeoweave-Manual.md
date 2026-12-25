@@ -13,6 +13,7 @@ Mimeoweave is a stereo repeater built on one long delay memory. Eight nested Zon
 - **Hold** — freezes the memory. No new audio is written and the repeats stop decaying. While holding, Rate sets the loop length and Repeats moves the loop's start further back in time. Zone, Color and Smear stay playable.
 - **Flip** — reverses playback. In Zones 2–7, two crossfaded reverse heads play backwards at the current repeat time. In Zones 0 and 1, playback flips in very short blocks for a fast-reversal grain effect.
 - **Skew** — short press toggles Skew. While Skew is on, turning Rate moves the left and right repeat times apart from the point where Skew was engaged. Turning Skew off keeps the offset until Rate is reset by engaging Skew again. Hold Skew for half a second to toggle Ping Pong; the Skew light flashes while Ping Pong is on.
+- **Wild** — how often a repeat is misheard. At the end of a repeat the echo may come back at another multiple of the repeat time (¼, ½, ⅔, ¾, 1¼ or 1½), with the same crossfade as a Zone change. What the repeat sounds like decides whether it happens and which multiple it takes, separately for left and right. At 25 % most repeats stay in time and a stray one soon returns; fully clockwise the pattern rarely settles. Repeats shorter than 20 ms are heard as a pitch and are left alone, and so is whatever Hold is holding. At zero the repeats are always in time. The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
 - **Zone, Color and Rate CV amount** — attenuverters for the three CV inputs beneath them.
 
 ## Zones
@@ -39,6 +40,7 @@ Every Zone reads the same memory, so material heard in a short Zone can come bac
 | Repeats CV, Smear CV | 0–5 V | Added to the knob. |
 | Zone CV, Color CV, Rate CV | 0–5 V | Scaled by their attenuverters and added to the knob. |
 | Doppler | ±3 V | Direct pitch-bend of the read heads; not attenuated. |
+| Wild CV | 0–10 V | Added to the knob. |
 | Hold, Flip | gate | A rising edge toggles the function. |
 | Tempo | clock | Rising edges above 2.5 V. |
 | Out L / Out R | audio | Soft-clipped above about ±8 V. |

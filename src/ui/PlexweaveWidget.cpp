@@ -46,12 +46,13 @@ struct PanelLabels : Widget {
 		nvgText(args.vg, mm2px(13.f), mm2px(69.0f), "DIFFUSE", NULL);
 		nvgText(args.vg, mm2px(40.f), mm2px(69.0f), "LINK", NULL);
 		nvgText(args.vg, mm2px(67.f), mm2px(69.0f), "COLOR", NULL);
+		nvgText(args.vg, mm2px(67.f), mm2px(85.8f), "WILD", NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xa8, 0xa8));
 		nvgFontSize(args.vg, mm2px(2.05f));
-		const char* attLabels[] = {"MIX", "LNK", "WVE", "SIZE", "DIF", "DEC", "COL"};
-		float attX[] = {8, 18, 28, 38, 48, 58, 68};
-		for (int i = 0; i < 7; ++i)
+		const char* attLabels[] = {"MIX", "LNK", "WVE", "SIZE", "DIF", "DEC", "COL", "WILD"};
+		float attX[] = {8, 18, 28, 38, 48, 58, 68, 78};
+		for (int i = 0; i < 8; ++i)
 			nvgText(args.vg, mm2px(attX[i]), mm2px(106.7f), attLabels[i], NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0xd8, 0xa5, 0x72));
@@ -233,6 +234,8 @@ PlexweaveWidget::PlexweaveWidget(Plexweave* module) {
 	addChild(createLightCentered<MediumLight<YellowLight>>(P(43, 88), module, Plexweave::SKEW_INVERSE_LIGHT));
 	addChild(createLightCentered<MediumLight<GreenLight>>(P(57, 88), module, Plexweave::SKEW_TANDEM_LIGHT));
 
+	addParam(createParamCentered<RoundBlackKnob>(P(67, 93), module, Plexweave::WILD_PARAM));
+
 	addParam(createParamCentered<Trimpot>(P(8, 103), module, Plexweave::ATT_MIX_PARAM));
 	addParam(createParamCentered<Trimpot>(P(18, 103), module, Plexweave::ATT_COUPLE_PARAM));
 	addParam(createParamCentered<Trimpot>(P(28, 103), module, Plexweave::ATT_PLEXUS_PARAM));
@@ -248,6 +251,7 @@ PlexweaveWidget::PlexweaveWidget(Plexweave* module) {
 	addInput(createInputCentered<PJ301MPort>(P(48, 112), module, Plexweave::DIFFUSE_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(58, 112), module, Plexweave::DECAY_CV_INPUT));
 	addInput(createInputCentered<PJ301MPort>(P(68, 112), module, Plexweave::COLOR_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(78, 112), module, Plexweave::WILD_CV_INPUT));
 
 	addInput(createInputCentered<PJ301MPort>(P(22, 122), module, Plexweave::SEND_INPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(58, 122), module, Plexweave::CV_OUTPUT));

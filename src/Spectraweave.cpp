@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "io/SpectralArrayWav.hpp"
+#include "plugin.hpp"
 #include "ui/SpectraweaveWidget.hpp"
 
 namespace tapefield {
@@ -189,6 +190,9 @@ Spectraweave::Spectraweave() {
 		for (int slot = 0; slot < SPECTRAL_SLOTS; ++slot)
 			savedVersion[s][slot].store(0);
 
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"Array, Live and Noise: how often a new note or clock moves the Even harmonics to another interval, and how far Slide is thrown. "
+		"Chaos: how far the two pairs jump from each other. Sine and Sub stay in tune. Zero is the plain module.");
 	engine.prepare(48000.f);
 	engine.seed(random::u32() | 1u);
 	worker = std::thread([this]() { workerLoop(); });
@@ -620,6 +624,7 @@ void Spectraweave::process(const ProcessArgs& args) {
 		c.fmB = params[FM_B_PARAM].getValue() * inputs[FM_B_CV_INPUT].getVoltage() / 10.f;
 	else
 		c.fmB = params[FM_B_PARAM].getValue();
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 
 	SpectralOutputs out;
 	engine.process(c, out);
@@ -717,6 +722,11 @@ json_t* Spectraweave::dataToJson() {
 	json_object_set_new(root, "cvRateB", json_real(engine.cvRate(1)));
 	json_object_set_new(root, "arraysInPatch", json_boolean(arraysInPatch.load()));
 	return root;
+}
+
+void Spectraweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
 }
 
 void Spectraweave::dataFromJson(json_t* root) {

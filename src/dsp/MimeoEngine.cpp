@@ -18,6 +18,13 @@ const float TEMPO_DIV[13] = {
 	0.8f, 0.75f, 0.6666667f, 0.6f, 0.5714286f, 0.5f
 };
 
+// Wild.
+constexpr float kWildMinSeconds = 0.02f;    // shorter repeats are heard as a pitch and left alone
+constexpr float kWildChance = 0.75f;        // chance per repeat of picking a new multiple at full Wild
+constexpr float kWildReturn = 0.75f;        // chance per repeat of hearing right again, times 1 - Wild
+constexpr float kWildMemorySeconds = 0.02f;
+const double MISHEAR[8] = {1.0, 0.5, 1.5, 2.0 / 3.0, 1.0, 0.75, 1.25, 0.25};
+
 // Color breakpoints (knob position -> character). Starting points to fit
 // against impulse responses; see dev/calibration.md.
 constexpr int kColorPoints = 6;
@@ -254,7 +261,11 @@ void MimeoEngine::reset() {
 		adaaPrev[ch] = 0.f;
 		ratePhase[ch] = 0.0;
 		ratePulse[ch] = 0.f;
+		mishear[ch] = 1.0;
+		plainDelay[ch] = 0.0;
 	}
+	misheard = false;
+	heard = 0.f;
 	writeIdx = 0;
 	xf = 1.f;
 	fading = pending = false;
@@ -341,6 +352,23 @@ void MimeoEngine::requestJump(const double target[2]) {
 		pendDelay[0] = target[0];
 		pendDelay[1] = target[1];
 		pending = true;
+	}
+}
+
+void MimeoEngine::listenAgain(int ch, bool holding) {
+	// Below 20 ms the repeats are a pitch; Hold keeps what it holds.
+	if (wild.now <= 0.f || holding || std::fabs(heard) < 1e-4f || plainDelay[ch] < kWildMinSeconds * sampleRate)
+		return;
+	float x = fold.next(53.f * heard);
+	float chance = kWildChance * wild.now;
+	double m = mishear[ch];
+	if (x < chance)
+		m = MISHEAR[(int) (x / chance * 8.f) & 7];
+	else if (WildFold::frac(11.3f * x) < kWildReturn * (1.f - wild.now))
+		m = 1.0; // the lower Wild is, the sooner it hears right again
+	if (m != mishear[ch]) {
+		mishear[ch] = m;
+		misheard = true;
 	}
 }
 
@@ -488,6 +516,17 @@ void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutp
 			wowPhase -= 1.f;
 		wow += colorParams.wow * std::sin(2.f * PI * wowPhase);
 	}
+	wild.process(c.wild, dt);
+	if (misheard) {
+		jump = true;
+		misheard = false;
+	}
+	for (int ch = 0; ch < 2; ++ch) {
+		if (mishear[ch] != 1.0 && (wild.home() || (plainDelay[ch] > 0.0 && plainDelay[ch] < kWildMinSeconds * sampleRate))) {
+			mishear[ch] = 1.0;
+			jump = true;
+		}
+	}
 	bool expZone = zone == 0 || (zone == 1 && zone1Exponential);
 	int skewSteps = (int) std::lround((c.skewOn ? skewOffset : 0.5f * (skewOffL - skewOffR)) * 12.f);
 	double target[2];
@@ -522,6 +561,8 @@ void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutp
 			d *= std::max(0.05f, 1.f - 0.033f * v);
 		}
 		d *= wow;
+		plainDelay[ch] = d * sampleRate;
+		d *= mishear[ch];
 		target[ch] = std::max(3.0, std::min((double) capacity - 16.0, d * sampleRate));
 	}
 
@@ -687,6 +728,7 @@ void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutp
 	for (int ch = 0; ch < 2; ++ch)
 		col[ch] = colorCh[ch].process(raw[ch], colorParams, sampleRate);
 
+	heard += (0.6f * col[0] + 0.4f * col[1] - heard) * std::min(1.f, dt / kWildMemorySeconds);
 	float hL = col[0], hR = col[1];
 	if (haloSmooth > 0.0005f) {
 		lfoPhase += 0.37f * dt;
@@ -796,6 +838,7 @@ void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutp
 		if (ratePhase[ch] >= 1.0) {
 			ratePhase[ch] -= std::floor(ratePhase[ch]);
 			ratePulse[ch] = 0.012f;
+			listenAgain(ch, c.hold);
 		}
 		else {
 			ratePulse[ch] = std::max(0.f, ratePulse[ch] - dt);
