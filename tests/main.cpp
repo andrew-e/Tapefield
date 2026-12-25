@@ -891,6 +891,44 @@ static void testWild() {
 	CHECK(jumps1 == 0);
 }
 
+// Play stops, starts and restarts a looping splice without clicks, in either
+// direction and wherever the restart lands.
+static void testPlayIsClean() {
+	const int L = 48000;
+	for (float vari : {0.7510040402f, 0.249f}) {
+		for (int k = 0; k < 12; ++k) {
+			std::unique_ptr<ReelState> st(new ReelState());
+			st->reel.allocate();
+			for (int i = 0; i < L; ++i) {
+				float* f = st->reel.frame(i);
+				f[0] = f[1] = 0.5f * std::cos(2.f * 3.14159265f * 200.f * i / 48000.f);
+			}
+			st->reel.lengthFrames = L;
+			TapeEngine e;
+			e.setHostRate(48000.f);
+			e.setState(st.get());
+			TapeControls c;
+			c.variSpeed = vari;
+			c.playConnected = true;
+			TapeIO in, out;
+			float prev = 0.f, step = 0.f;
+			bool stopped = false;
+			for (int i = 0; i < 48000 * 4; ++i) {
+				int m = i % 90000;
+				// Stop and start again, or restart around the loop's join.
+				c.playGate = k % 2 ? m < 20000 + k * 997 : i % (47800 + k * 23) > 20;
+				e.process(c, in, out, 1.f / 48000.f);
+				if (i > 6000)
+					step = std::max(step, std::fabs(out.audioL - prev));
+				prev = out.audioL;
+				stopped = stopped || (i > 6000 && !e.playing);
+			}
+			CHECK(stopped || k % 2 == 0);
+			CHECK(step < 0.025f); // the sine itself moves 0.013 per sample
+		}
+	}
+}
+
 int main() {
 	testReelAndSplices();
 	testMaps();
@@ -923,6 +961,7 @@ int main() {
 	testDeleteLock();
 	testRsop();
 	testWild();
+	testPlayIsClean();
 
 	if (failures) {
 		std::cerr << failures << " test(s) failed\n";

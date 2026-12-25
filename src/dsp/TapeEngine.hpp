@@ -267,6 +267,7 @@ struct TapeEngine {
 		bool hann = false;
 		bool tail = false;   // fade-out-only continuation voice (seamless jumps)
 		bool loose = false;  // a tail that may run across its splice's edges
+		bool wait = false;   // starts on the next sample: this one has already been played
 	};
 	std::array<Voice, MAX_VOICES> voices;
 
@@ -310,6 +311,7 @@ private:
 	void recordHostSample(float liveL, float liveR, float loopL, float loopR, bool locked, double prevPos, double newPos);
 	void renderContinuous(float speed, float& l, float& r);
 	bool advanceContinuous(float speed, bool playHigh); // true when a new pass begins
+	void fadeOutPlayhead(float speed);
 	void moveContinuous(double pos, float speed);
 	void wildPass(bool wrapped, float speed);
 	void fireEosg();

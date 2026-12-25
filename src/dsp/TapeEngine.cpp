@@ -252,7 +252,7 @@ void TapeEngine::adoptPending(bool fade) {
 	if (pendingSplice == currentSplice)
 		return;
 	if (fade && playing && continuousPrev)
-		spawnTail(sourcePos, VariSpeedMap::knobToSpeed(vari, opt.vsop) * reelRatio, currentSplice);
+		fadeOutPlayhead(VariSpeedMap::knobToSpeed(vari, opt.vsop));
 	currentSplice = pendingSplice;
 	state->splices.selected = currentSplice;
 	geneShift = 0;
@@ -264,11 +264,11 @@ void TapeEngine::adoptPending(bool fade) {
 }
 
 void TapeEngine::retrigger() {
+	if (continuousPrev && playing) // a stopped playhead is silent already
+		fadeOutPlayhead(VariSpeedMap::knobToSpeed(vari, opt.vsop));
 	playing = true;
 	stopPending = false;
 	outFadeTarget = 1.f;
-	if (continuousPrev)
-		spawnTail(sourcePos, VariSpeedMap::knobToSpeed(vari, opt.vsop) * reelRatio, currentSplice);
 	geneShift = 0;
 	sourcePos = spliceStart() + clamp01(slide) * spliceLength();
 	lastSlideStart = sourcePos;
@@ -819,7 +819,7 @@ void TapeEngine::renderContinuous(float speed, float& l, float& r) {
 	}
 }
 
-void TapeEngine::moveContinuous(double pos, float speed) {
+void TapeEngine::fadeOutPlayhead(float speed) {
 	// Fade out exactly what is sounding. Close to the join that is two things:
 	// the end of this pass and the pre-roll of the next (see renderContinuous).
 	const double inc = speed * reelRatio;
@@ -844,6 +844,10 @@ void TapeEngine::moveContinuous(double pos, float speed) {
 			next->loose = true;
 		}
 	}
+}
+
+void TapeEngine::moveContinuous(double pos, float speed) {
+	fadeOutPlayhead(speed);
 	sourcePos = pos;
 	contFadeAge = 0.0;
 }
@@ -919,7 +923,9 @@ bool TapeEngine::advanceContinuous(float speed, bool playHigh) {
 		if (passLeft <= 0.0 || stop)
 			fireEosg();
 		if (stop) {
-			spawnTail(next, speed * reelRatio, currentSplice);
+			Voice* tail = spawnTail(next, speed * reelRatio, currentSplice);
+			if (tail)
+				tail->wait = true; // the playhead has already sounded on this sample
 			playing = false;
 			stopPending = false;
 		}
@@ -944,7 +950,9 @@ bool TapeEngine::advanceContinuous(float speed, bool playHigh) {
 		if (passLeft <= 0.0 || stop)
 			fireEosg();
 		if (stop) {
-			spawnTail(next, speed * reelRatio, currentSplice);
+			Voice* tail = spawnTail(next, speed * reelRatio, currentSplice);
+			if (tail)
+				tail->wait = true; // the playhead has already sounded on this sample
 			playing = false;
 			stopPending = false;
 		}
@@ -1195,7 +1203,7 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 				loopL += cl * g;
 				loopR += cr * g;
 				prevContPos = sourcePos;
-				passWrapped = advanceContinuous(speed, playHigh);
+				passWrapped = advanceContinuous(speed, playHigh) && playing;
 				locked = recording && !recordNew && currentSplice == recordSplice && std::fabs(speed - 1.f) < 1e-4f &&
 				         c.busy == false;
 			}
@@ -1203,7 +1211,7 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 		}
 		else if (continuousPrev && playing) {
 			// Leaving continuous mode: fade the playhead out.
-			spawnTail(sourcePos, speed * reelRatio, currentSplice);
+			fadeOutPlayhead(speed);
 		}
 
 		if (!continuous) {
@@ -1288,6 +1296,10 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 		for (auto& v : voices) {
 			if (!v.active)
 				continue;
+			if (v.wait) {
+				v.wait = false;
+				continue;
+			}
 			v.inc = v.tail ? v.inc : speed * v.ratio * reelRatio;
 			double w;
 			if (v.tail) {

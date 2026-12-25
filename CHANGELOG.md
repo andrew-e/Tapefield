@@ -14,6 +14,8 @@
 - Reelweave: Clock and Play have moved to the centre column to make room for Wild. The labels above the large knobs are no longer partly covered.
 - Spectraweave: Follow and the Interval light have moved to make room for Wild.
 - Jumbleweave: **Reset routing (1 to 1)** also sets Wild to zero.
+- Reelweave: fixed clicks with Play while the whole splice is looping: one when it stops, one when it starts again, and one when a restart lands on the join of the loop.
+- Plexweave: the network drawing and the level meters no longer run past the bottom of the screen.
 
 ## 2.0.0 — product release 1.0.0
 

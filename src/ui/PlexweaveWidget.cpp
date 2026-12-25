@@ -97,28 +97,34 @@ struct PlexusDisplay : Widget {
 			return;
 		nvgFontFaceId(vg, font->handle);
 
-		float pad = mm2px(1.8f);
-		float cell = mm2px(2.55f);
-		float gx = pad + mm2px(1.2f);
-		float gy = pad + mm2px(4.2f);
+		// The screen is wide and shallow: the network fills the left side and
+		// four rows of readouts fill the right. Everything scales with the height.
+		const float pad = mm2px(1.8f);
+		const float cellX = mm2px(2.3f);
+		const float gx = pad + mm2px(0.6f);
+		const float gy = pad + mm2px(0.4f);
+		const float cellY = (h - 2.f * gy) / 7.f;
+		const float rx = gx + 7.f * cellX + mm2px(3.6f);
+		const float right = w - pad;
+		const float row = (h - 2.f * pad) / 4.f;
 		float density = s.density;
 		int active = std::max(1, std::min(8, s.activePaths));
 
 		nvgFontSize(vg, mm2px(1.7f));
 		nvgFillColor(vg, nvgRGB(0xb8, 0xc9, 0xc9));
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-		nvgText(vg, pad, pad, "NETWORK", NULL);
+		nvgText(vg, rx, pad, "NETWORK", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 		std::string sizeText = s.sizeMs >= 100.f ? string::f("%.0f ms", s.sizeMs) : string::f("%.1f ms", s.sizeMs);
-		nvgText(vg, w - pad, pad, sizeText.c_str(), NULL);
+		nvgText(vg, right, pad, sizeText.c_str(), NULL);
 
 		for (int r = 0; r < 8; ++r) {
 			for (int c = 0; c < 8; ++c) {
-				float x = gx + c * cell;
-				float y = gy + r * cell;
+				float x = gx + c * cellX;
+				float y = gy + r * cellY;
 				float a = 0.10f + 0.32f * density;
 				nvgBeginPath(vg);
-				nvgCircle(vg, x, y, mm2px(0.42f));
+				nvgCircle(vg, x, y, mm2px(0.34f));
 				nvgFillColor(vg, nvgRGBA(0x4b, (unsigned char) (0x7a + 30 * density), 0x7b, (unsigned char) (255 * a)));
 				nvgFill(vg);
 			}
@@ -129,10 +135,10 @@ struct PlexusDisplay : Widget {
 		for (int i = 0; i < active; ++i) {
 			int c0 = i;
 			int c1 = (i + 1) % active;
-			float x0 = gx + c0 * cell;
-			float y0 = gy + c0 * cell;
-			float x1 = gx + c1 * cell;
-			float y1 = gy + c1 * cell;
+			float x0 = gx + c0 * cellX;
+			float y0 = gy + c0 * cellY;
+			float x1 = gx + c1 * cellX;
+			float y1 = gy + c1 * cellY;
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, x0, y0);
 			nvgLineTo(vg, x1, y1);
@@ -148,8 +154,8 @@ struct PlexusDisplay : Widget {
 				if (a < 0.02f)
 					continue;
 				nvgBeginPath(vg);
-				nvgMoveTo(vg, gx + i * cell, gy + i * cell);
-				nvgLineTo(vg, gx + j * cell, gy + j * cell);
+				nvgMoveTo(vg, gx + i * cellX, gy + i * cellY);
+				nvgLineTo(vg, gx + j * cellX, gy + j * cellY);
 				nvgStrokeColor(vg, nvgRGBA(0x4b, 0x7a, 0x7b, (unsigned char) (255 * a)));
 				nvgStrokeWidth(vg, 0.7f);
 				nvgStroke(vg);
@@ -157,38 +163,38 @@ struct PlexusDisplay : Widget {
 		}
 
 		// Size / repeat readout.
-		float rx = gx + 8 * cell + mm2px(2.4f);
-		float ry = gy;
+		const float ry = pad + row;
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 		nvgFillColor(vg, nvgRGB(0x8f, 0xa8, 0xa8));
-		nvgFontSize(vg, mm2px(1.55f));
+		nvgFontSize(vg, mm2px(1.7f));
 		nvgText(vg, rx, ry, "REPEAT", NULL);
 		nvgFillColor(vg, nvgRGB(0xd8, 0xa5, 0x72));
-		nvgFontSize(vg, mm2px(1.85f));
+		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 		std::string repeat = s.echoMs >= 1000.f ? string::f("%.2f s", s.echoMs / 1000.f) : string::f("%.0f ms", s.echoMs);
-		nvgText(vg, rx, ry + mm2px(2.25f), repeat.c_str(), NULL);
+		nvgText(vg, right, ry, repeat.c_str(), NULL);
 
 		// Stereo meters.
-		float meterY = gy + mm2px(6.0f);
-		float meterW = w - rx - pad;
+		const float meterY = pad + 2.f * row;
+		const float meterW = right - rx;
 		for (int ch = 0; ch < 2; ++ch) {
 			float level = std::min(1.f, std::fabs(ch == 0 ? s.wetL : s.wetR));
-			float y = meterY + ch * mm2px(1.8f);
+			float y = meterY + ch * mm2px(1.4f);
 			nvgBeginPath(vg);
-			nvgRect(vg, rx, y, meterW, mm2px(1.0f));
+			nvgRect(vg, rx, y, meterW, mm2px(0.9f));
 			nvgFillColor(vg, nvgRGB(0x18, 0x2d, 0x30));
 			nvgFill(vg);
 			nvgBeginPath(vg);
-			nvgRect(vg, rx, y, meterW * level, mm2px(1.0f));
+			nvgRect(vg, rx, y, meterW * level, mm2px(0.9f));
 			nvgFillColor(vg, ch == 0 ? nvgRGB(0x4b, 0xb8, 0xa8) : nvgRGB(0xd8, 0xa5, 0x72));
 			nvgFill(vg);
 		}
 
 		nvgFontSize(vg, mm2px(1.5f));
 		nvgFillColor(vg, nvgRGB(0x8f, 0xa8, 0xa8));
-		nvgText(vg, rx, h - pad - mm2px(1.5f), density > 0.5f ? "DENSE" : "ECHO", NULL);
-		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
-		nvgText(vg, w - pad, h - pad - mm2px(1.5f), s.send ? "SEND OPEN" : "SEND CLOSED", NULL);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM);
+		nvgText(vg, rx, h - pad, density > 0.5f ? "DENSE" : "ECHO", NULL);
+		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BOTTOM);
+		nvgText(vg, right, h - pad, s.send ? "SEND OPEN" : "SEND CLOSED", NULL);
 	}
 };
 
