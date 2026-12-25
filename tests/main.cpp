@@ -792,6 +792,143 @@ static void testRsop() {
 	CHECK(st->splices.spliceCount() == 2);
 }
 
+// Wild: genes start somewhere new, a looping splice keeps its length, an
+// overdub is left alone, and two reels that differ by a hair part company.
+static void testWild() {
+	const int L = 48000;
+	auto makeReel = [&](float offset) {
+		std::unique_ptr<ReelState> st(new ReelState());
+		st->reel.allocate();
+		for (int i = 0; i < 2 * L; ++i) {
+			float* f = st->reel.frame(i);
+			f[0] = f[1] = 0.4f * std::sin(2.f * 3.14159265f * (100.f * i / 48000.f + 60.f * (i / 48000.f) * (i / 48000.f))) + offset;
+		}
+		st->reel.lengthFrames = 2 * L;
+		return st;
+	};
+	// Gene mode: where each gene starts, 0..1 across the reel.
+	auto geneStarts = [&](float wild, float offset) {
+		std::unique_ptr<ReelState> st = makeReel(offset);
+		TapeEngine e;
+		e.setHostRate(48000.f);
+		e.setState(st.get());
+		TapeControls c;
+		c.gene = 0.6f;
+		c.wild = wild;
+		TapeIO in, out;
+		std::vector<double> starts;
+		uint32_t seen = e.instanceCounter;
+		for (int i = 0; i < 48000 * 6; ++i) {
+			e.process(c, in, out, 1.f / 48000.f);
+			CHECK(std::isfinite(out.audioL) && std::fabs(out.audioL) <= 2.f);
+			if (e.instanceCounter != seen) {
+				seen = e.instanceCounter;
+				starts.push_back(e.leadPos / (2.0 * L));
+			}
+		}
+		return starts;
+	};
+	auto range = [](const std::vector<double>& v) {
+		return *std::max_element(v.begin(), v.end()) - *std::min_element(v.begin(), v.end());
+	};
+	CHECK(range(geneStarts(0.f, 0.f)) < 1e-3);
+	CHECK(range(geneStarts(NAN, 0.f)) < 1e-3);
+	double quarter = range(geneStarts(WILD_DEFAULT, 0.f));
+	CHECK(quarter > 0.12 && quarter < 0.26);
+	std::vector<double> a = geneStarts(1.f, 0.f), b = geneStarts(1.f, 1e-4f);
+	CHECK(range(a) > 0.8);
+	double apart = 0.0;
+	for (size_t i = a.size() / 2; i < std::min(a.size(), b.size()); ++i)
+		apart = std::max(apart, std::fabs(a[i] - b[i]));
+	CHECK(apart > 0.2);
+
+	// Whole splice: passes move, but the loop keeps time and does not click.
+	float start = 0.37f; // of the decision map
+	auto loop = [&](float wild, bool overdub, int& ends, double& lastEnd, float& step, int& jumps) {
+		std::unique_ptr<ReelState> st = makeReel(0.f);
+		TapeEngine e;
+		e.setHostRate(48000.f);
+		e.setState(st.get());
+		e.fold.seed(start);
+		TapeControls c;
+		c.wild = wild;
+		c.sos = overdub ? 0.5f : 1.f;
+		TapeIO in, out;
+		ends = jumps = 0;
+		lastEnd = 0.0;
+		step = 0.f;
+		float prev = 0.f, eosg = 0.f;
+		double pos = e.sourcePos;
+		for (int i = 0; i < 48000 * 30; ++i) {
+			c.recButton = overdub && i >= 100 && i < 200;
+			e.process(c, in, out, 1.f / 48000.f);
+			if (e.eosgTimer > eosg) {
+				++ends;
+				lastEnd = i / 48000.0;
+			}
+			eosg = e.eosgTimer;
+			double moved = std::fabs(e.sourcePos - pos);
+			if (moved > 2.0 && moved < 2.0 * L - 400.0)
+				++jumps;
+			pos = e.sourcePos;
+			if (i > 4800)
+				step = std::max(step, std::fabs(out.audioL - prev));
+			prev = out.audioL;
+		}
+	};
+	int ends0, ends1, jumps0, jumps1;
+	double last0, last1;
+	float step0, step1;
+	loop(0.f, false, ends0, last0, step0, jumps0);
+	CHECK(jumps0 == 0);
+	for (start = 0.f; start < 1.f; start += 0.04f) { // many paths, so jumps land everywhere
+		loop(1.f, false, ends1, last1, step1, jumps1);
+		CHECK(jumps1 >= 5);
+		CHECK(ends0 == ends1 && std::fabs(last0 - last1) < 1e-3);
+		CHECK(step1 < 1.5f * step0);
+	}
+	loop(1.f, true, ends1, last1, step1, jumps1);
+	CHECK(jumps1 == 0);
+}
+
+// Play stops, starts and restarts a looping splice without clicks, in either
+// direction and wherever the restart lands.
+static void testPlayIsClean() {
+	const int L = 48000;
+	for (float vari : {0.7510040402f, 0.249f}) {
+		for (int k = 0; k < 12; ++k) {
+			std::unique_ptr<ReelState> st(new ReelState());
+			st->reel.allocate();
+			for (int i = 0; i < L; ++i) {
+				float* f = st->reel.frame(i);
+				f[0] = f[1] = 0.5f * std::cos(2.f * 3.14159265f * 200.f * i / 48000.f);
+			}
+			st->reel.lengthFrames = L;
+			TapeEngine e;
+			e.setHostRate(48000.f);
+			e.setState(st.get());
+			TapeControls c;
+			c.variSpeed = vari;
+			c.playConnected = true;
+			TapeIO in, out;
+			float prev = 0.f, step = 0.f;
+			bool stopped = false;
+			for (int i = 0; i < 48000 * 4; ++i) {
+				int m = i % 90000;
+				// Stop and start again, or restart around the loop's join.
+				c.playGate = k % 2 ? m < 20000 + k * 997 : i % (47800 + k * 23) > 20;
+				e.process(c, in, out, 1.f / 48000.f);
+				if (i > 6000)
+					step = std::max(step, std::fabs(out.audioL - prev));
+				prev = out.audioL;
+				stopped = stopped || (i > 6000 && !e.playing);
+			}
+			CHECK(stopped || k % 2 == 0);
+			CHECK(step < 0.025f); // the sine itself moves 0.013 per sample
+		}
+	}
+}
+
 int main() {
 	testReelAndSplices();
 	testMaps();
@@ -823,6 +960,8 @@ int main() {
 	testHostRate();
 	testDeleteLock();
 	testRsop();
+	testWild();
+	testPlayIsClean();
 
 	if (failures) {
 		std::cerr << failures << " test(s) failed\n";

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Every module has a new **Wild** knob with a CV input (10 V = full range). It lets the module take decisions chosen by what it has just played, so two nearly identical performances go different ways:
+  - Reelweave: where the next gene, pass or Play trigger starts.
+  - Plexweave: strong hits deal out the path lengths again and stretch the space.
+  - Wobbleweave: Wobble CV bends the internal clock.
+  - Mimeoweave: a repeat may come back at another multiple of the repeat time.
+  - Spectraweave: new notes and clocks move the Even harmonics and Slide; in Chaos mode the two pairs jump between intervals.
+  - Quadfilterweave: accents or strong hits throw the peaks, which hunt for energy and drift back.
+  - Jumbleweave: strong hits swap outputs.
+- New modules and **Initialize** start with Wild at 25 %. Patches and presets saved before this version load with Wild at zero and sound the same. The Init presets have Wild at 25 %.
+- Reelweave: Clock and Play have moved to the centre column to make room for Wild. The labels above the large knobs are no longer partly covered.
+- Spectraweave: Follow and the Interval light have moved to make room for Wild.
+- Jumbleweave: **Reset routing (1 to 1)** also sets Wild to zero.
+- Reelweave: fixed clicks with Play while the whole splice is looping: one when it stops, one when it starts again, and one when a restart lands on the join of the loop.
+- Plexweave: the network drawing and the level meters no longer run past the bottom of the screen.
+
 ## 2.0.0 — product release 1.0.0
 
 Rack requires the manifest major version to match Rack's major version, so the

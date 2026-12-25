@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "plugin.hpp"
 #include "ui/WobbleweaveWidget.hpp"
 
 namespace tapefield {
@@ -44,6 +45,8 @@ Wobbleweave::Wobbleweave() {
 	getParamQuantity(SPEED_ATT_PARAM)->description =
 		"Amount of the Speed CV input. Unpatched, the input is +8 V, so this pushes the clock up to about 200 Hz.";
 
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"How hard Wobble CV pulls on the internal clock that drives it, so time bunches up and hesitates. Zero is a steady clock.");
 	engine.prepare(48000.f);
 	engine.seed(random::u32() | 1u);
 }
@@ -66,6 +69,7 @@ void Wobbleweave::process(const ProcessArgs& args) {
 	c.influence = inputs[INFLUENCE_INPUT].getVoltage();
 	c.externalClock = inputs[EXT_CLOCK_INPUT].getVoltage();
 	c.disturb = params[DISTURB_PARAM].getValue() > 0.5f;
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 
 	WobbleOutputs out;
 	engine.process(c, out);
@@ -163,6 +167,11 @@ json_t* Wobbleweave::dataToJson() {
 	json_object_set_new(root, "smooth", json_real(engine.s2));
 	json_object_set_new(root, "loop", json_real(engine.vc));
 	return root;
+}
+
+void Wobbleweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
 }
 
 void Wobbleweave::dataFromJson(json_t* root) {

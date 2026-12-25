@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "Wild.hpp"
+
 namespace tapefield {
 
 static const int ROUTER_CHANNELS = 6;
@@ -19,6 +21,9 @@ static const int ROUTER_CHANNELS = 6;
 // Blend: spreads each routed signal into its circular neighbours; at full
 // every input is present in every output at equal level. Gains are
 // normalised so a single input's total level never changes.
+//
+// Wild: after a strong hit, once it has died down, the router may swap two of
+// its outputs or put one back. The choice depends on what it has just passed.
 struct RouterControls {
 	float in[ROUTER_CHANNELS];
 	float rotateKnob;  // -1..1
@@ -27,6 +32,7 @@ struct RouterControls {
 	float blendKnob;   // 0..1
 	float blendCv;     // volts
 	float blendAtt;    // -1..1
+	float wild;        // 0..1, knob plus CV
 
 	RouterControls() {
 		for (int i = 0; i < ROUTER_CHANNELS; ++i)
@@ -37,6 +43,7 @@ struct RouterControls {
 		blendKnob = 0.f;
 		blendCv = 0.f;
 		blendAtt = 0.f;
+		wild = 0.f;
 	}
 };
 
@@ -78,6 +85,13 @@ public:
 	// fraction of a step. It shrinks to 0 as Blend reaches PLATEAU_BLEND.
 	static constexpr float PLATEAU = 0.5f;
 	static constexpr float PLATEAU_BLEND = 1.f / 3.f;
+	// Wild.
+	static constexpr float WILD_FADE_SECONDS = 0.005f; // crossfade of a swap
+	static constexpr float WILD_HIT_LEVEL = 0.05f;     // onset threshold, sum of the inputs (1.0 = 5 V)
+	static constexpr float WILD_HIT_GAP = 0.06f;       // s, shortest time between hits
+	static constexpr float WILD_WAIT_SECONDS = 0.25f;  // longest wait for a hit to die down
+	static constexpr float WILD_HIT_GAIN = 1000.f;     // how finely a hit is weighed (1 = 5 V for a millisecond)
+	static constexpr float WILD_RETURN = 0.75f;        // chance of putting an output back, times 1 - Wild
 
 	float sampleRate;
 	bool prepared;
@@ -98,6 +112,13 @@ public:
 	float gain(int out, int in) const {
 		return coeff[wrap(out - in)];
 	}
+	// Which routed signal an output carries; its own unless Wild has swapped it.
+	int outputOrder(int out) const {
+		return order[out];
+	}
+	void seedWild(float x) {
+		fold.seed(x);
+	}
 	const float* coefficients() const {
 		return coeff;
 	}
@@ -110,6 +131,25 @@ public:
 	static void computeCoefficients(float rotate, float blend, bool cleanSteps, float coeffOut[ROUTER_CHANNELS], int* primaryOut);
 
 private:
+	void updateWild(const RouterControls& c);
+	void decide(float amount);
+	void setOrder(const int next[ROUTER_CHANNELS]);
+	void updatePrimary();
+
+	WildAmount wild;
+	WildFold fold;
+	WildOnset onset;
+	int order[ROUTER_CHANNELS];     // output o carries routed signal order[o]
+	int orderFrom[ROUTER_CHANNELS]; // ...and is fading out of orderFrom[o]
+	float orderFade;                // 1 = settled
+	bool scrambled;                 // order is not the plain one, or is still fading back to it
+	bool hitWaiting;
+	float hitAge;
+	float hitPeak;
+	float hitWild;
+	float hitSum;                   // what the hit added up to, inputs weighted by position
+	int matrixPrimary;
+
 	float coeff[ROUTER_CHANNELS];
 	float smoothRotate;
 	float smoothBlend;

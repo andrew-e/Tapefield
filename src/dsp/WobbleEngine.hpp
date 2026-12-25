@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Wild.hpp"
+
 namespace tapefield {
 
 // Circuit-style chaotic random-voltage core.
@@ -32,6 +34,7 @@ struct WobbleControls {
 	float influence = 0.f;
 	float externalClock = 0.f;
 	bool disturb = false;
+	float wild = 0.f;        // 0..1, knob plus CV
 };
 
 struct WobbleOutputs {
@@ -82,6 +85,9 @@ struct WobbleEngine {
 	float clockHz = 1.f;
 	bool clockHigh = false;
 	bool internalTick = false;
+	// Wild: the Wobble CV, sampled at the start of each clock cycle, bends the clock.
+	WildAmount wild;
+	float wobbleHeld = 5.f;
 	float vactrolOnCoeff = 0.f;
 	float vactrolOffCoeff = 0.f;
 

@@ -8,6 +8,7 @@
 #include "EnvelopeFollower.hpp"
 #include "ReelBuffer.hpp"
 #include "SpliceMap.hpp"
+#include "Wild.hpp"
 
 namespace tapefield {
 
@@ -76,6 +77,7 @@ struct TapeControls {
 	bool clockGate = false;
 
 	float inputGainDb = 0.f;
+	float wild = 0.f; // 0..1, knob plus CV
 	bool inputOnly = false;
 	bool busy = false; // a heavy reel operation is running on the worker
 	int reelBankCount = 0;
@@ -178,6 +180,14 @@ struct TapeEngine {
 
 	uint32_t rngState = 0x9e3779b9u;
 
+	// Wild: what was just played picks where the tape plays from next.
+	WildAmount wild;
+	WildFold fold;
+	float heard = 0.f;     // short memory of the playback
+	double passLeft = 0.0; // reel frames left in a displaced pass of the whole splice
+	int passSplice = 0;
+	bool passWrapped = false; // the playhead went through the join on the last sample
+
 	// Gates/buttons.
 	bool recGatePrev = false, spliceGatePrev = false, shiftGatePrev = false;
 	bool recButtonPrev = false, spliceButtonPrev = false, shiftButtonPrev = false;
@@ -256,6 +266,8 @@ struct TapeEngine {
 		int spliceIndex = 0;
 		bool hann = false;
 		bool tail = false;   // fade-out-only continuation voice (seamless jumps)
+		bool loose = false;  // a tail that may run across its splice's edges
+		bool wait = false;   // starts on the next sample: this one has already been played
 	};
 	std::array<Voice, MAX_VOICES> voices;
 
@@ -271,6 +283,8 @@ struct TapeEngine {
 	int spliceLength() const;
 	float geneSeconds() const;
 	double geneAnchorStart(double geneSpan) const;
+	// Wild: geneAnchorStart(), moved to a newly picked place in the splice.
+	double wildAnchor(double geneSpan);
 	void adoptPending(bool fade = true);
 	void bumpGeneration();
 	void markerEditBegin();
@@ -279,7 +293,7 @@ struct TapeEngine {
 private:
 	float rand01();
 	Voice* allocVoice();
-	void spawnTail(double pos, double inc, int splice);
+	Voice* spawnTail(double pos, double inc, int splice);
 	void launchGene(double geneSpan, float speed, const struct MorphState& ms);
 	void launchStretchGrain(float speed, const struct MorphState& ms, double subSeconds);
 	void retrigger();
@@ -296,7 +310,10 @@ private:
 	void writeReelFrame(int pos, float l, float r);
 	void recordHostSample(float liveL, float liveR, float loopL, float loopR, bool locked, double prevPos, double newPos);
 	void renderContinuous(float speed, float& l, float& r);
-	void advanceContinuous(float speed, bool playHigh);
+	bool advanceContinuous(float speed, bool playHigh); // true when a new pass begins
+	void fadeOutPlayhead(float speed);
+	void moveContinuous(double pos, float speed);
+	void wildPass(bool wrapped, float speed);
 	void fireEosg();
 	void enterReelMode();
 	void exitReelMode();

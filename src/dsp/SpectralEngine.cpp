@@ -15,6 +15,12 @@ constexpr float SpectralEngine::EF_SCALE;
 constexpr float SpectralEngine::TUNING_CENTS;
 constexpr float SpectralEngine::ANALYSIS_BW_MIN;
 constexpr float SpectralEngine::ANALYSIS_BW_OCT;
+constexpr float SpectralEngine::WILD_GLIDE_SECONDS;
+constexpr float SpectralEngine::WILD_NOTE_RATIO;
+constexpr float SpectralEngine::WILD_NOTE_GAP;
+constexpr float SpectralEngine::WILD_DWELL_MIN;
+constexpr float SpectralEngine::WILD_DWELL_RANGE;
+constexpr float SpectralEngine::WILD_CHAOS_SLIDE;
 
 namespace {
 const double kTwoPiD = 6.283185307179586476925;
@@ -24,6 +30,10 @@ const float kCvScale = 8.f;      // random/LFO CV range, volts
 const float kModeFadeSeconds = 0.003f;
 const double kCaptureSeconds = 0.001; // one spectrum per millisecond when not clocked
 const float kAutoClockWindow = 3.f;   // a clock within 3 s makes capture clocked
+// Wild intervals, semitones. The Even bank keeps to intervals that fuse with
+// the Odd bank, so a melody stays in tune.
+const float kWildEven[8] = {12.f, 7.f, -12.f, -5.f, 12.f, 19.f, 7.f, -12.f};
+const float kWildChaos[8] = {0.f, 7.f, -5.f, 12.f, 3.f, -12.f, 10.f, -2.f};
 
 inline float clampf(float x, float lo, float hi) {
 	return spectralClamp(x, lo, hi);
@@ -340,12 +350,16 @@ void SpectralEngine::seed(uint32_t s) {
 	uint32_t base = s ? s : 0x9e3779b9u;
 	sides[0].rng = base;
 	sides[1].rng = (base ^ 0x85ebca6bu) ? (base ^ 0x85ebca6bu) : 0x1234567u;
+	for (int i = 0; i < 2; ++i)
+		sides[i].fold.seed((float) (sides[i].rng >> 8) / 16777216.f);
 }
 
 void SpectralEngine::initSide(int s) {
 	uint32_t keepRng = sides[s].rng;
 	float keepRate = sides[s].cvRateHz;
+	WildFold keepFold = sides[s].fold;
 	sides[s] = Side();
+	sides[s].fold = keepFold;
 	sides[s].rng = keepRng;
 	sides[s].cvRateHz = keepRate;
 }
@@ -765,6 +779,51 @@ void SpectralEngine::controlBlock(int s, float f0, const SpectralControls& c) {
 	(void) f0;
 }
 
+void SpectralEngine::wildSide(int s, float f0, SpectralControls& c) {
+	// Array, Live and Noise: every new note or clock, or every few seconds on a
+	// held note, the Even bank may take a new interval and Slide a new place.
+	// Chaos makes its own decisions in processSide().
+	Side& sd = sides[s];
+	const float dt = 1.f / sampleRate;
+	const int md = sd.lastMode;
+	if (md < 0 || md == SPECTRAL_CHAOS)
+		return;
+	sd.wildSince = std::min(1.f, sd.wildSince + dt);
+	const bool note = f0 > sd.wildNoteHz * WILD_NOTE_RATIO || f0 * WILD_NOTE_RATIO < sd.wildNoteHz;
+	if (wild.now > 0.f) {
+		sd.wildDwell -= dt;
+		const bool prompted = (note || sd.wildClock) && sd.wildSince >= WILD_NOTE_GAP;
+		if (prompted || sd.wildDwell <= 0.f) {
+			float x = sd.fold.next(29.f * (sd.heardOdd + 0.7f * sd.heardEven));
+			float y = WildFold::frac(13.7f * x);
+			sd.evenTo = x < wild.now ? kWildEven[(int) (x / wild.now * 8.f) & 7] / 12.f : 0.f;
+			// Moving Slide in Live mode would only detune the analysis.
+			sd.slideTo = md == SPECTRAL_LIVE ? 0.f : wild.now * (y - 0.5f);
+			sd.wildDwell = WILD_DWELL_MIN + WILD_DWELL_RANGE * WildFold::frac(7.7f * y);
+			sd.wildSince = 0.f;
+			sd.wildClock = false;
+			sd.wildNoteHz = f0;
+		}
+	}
+	else {
+		sd.wildClock = false;
+		if (note)
+			sd.wildNoteHz = f0;
+		if (wild.home())
+			sd.evenTo = sd.slideTo = 0.f;
+	}
+	const float glide = std::min(1.f, dt / WILD_GLIDE_SECONDS);
+	auto follow = [&](float& now, float to) {
+		now += (to - now) * glide;
+		if (std::fabs(to - now) < 1e-6f)
+			now = to;
+	};
+	follow(sd.evenNow, sd.evenTo);
+	follow(sd.slideNow, sd.slideTo);
+	if (sd.slideNow != 0.f && md != SPECTRAL_LIVE)
+		c.slide[s] = clampf(c.slide[s] + sd.slideNow, 0.f, 1.f);
+}
+
 void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, float fmDepth, float fmHz,
 	float fmMod, bool syncOdd, float syncFracOdd, bool syncEven, float syncFracEven, SpectralOutputs& out) {
 	Side& sd = sides[s];
@@ -796,6 +855,9 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 			sd.noiseLp = sd.noiseHp = 0.f;
 			sd.chaosA = sd.chaosB = sd.chaosC = sd.chaosD = 0.f;
 			sd.blockCounter = 0;
+			sd.slideTo = sd.slideNow = sd.evenTo = sd.evenNow = 0.f;
+			sd.bendTo[0] = sd.bendTo[1] = sd.bendNow[0] = sd.bendNow[1] = 0.f;
+			sd.wildDwell = 0.f;
 		}
 	}
 	else if (sd.modeFade < 1.f) {
@@ -811,7 +873,7 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 	// ---- Inputs.
 	float input = spectralFinite(c.audioIn[s]);
 	float detune = evenDetune(md, c.inLevel[s], c.inCv[s], c.inCvConnected[s]);
-	float fEven = f0 * std::exp2(detune);
+	float fEven = f0 * std::exp2(detune + (md == SPECTRAL_CHAOS ? 0.f : sd.evenNow));
 	sd.f0 = f0;
 	sd.fEven = fEven;
 
@@ -876,6 +938,7 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 	double syncedEven = syncEven ? wrap01((double) clampf(syncFracEven, 0.f, 1.f) * incEven) : newEven;
 
 	float oddV = 0.f, evenV = 0.f;
+	float pairV[2] = {0.f, 0.f}; // Chaos: the pairs without their modulators
 	// Sync discontinuities: jumps in value, slope (per sample) and curvature.
 	float oddJ[3] = {0.f, 0.f, 0.f}, evenJ[3] = {0.f, 0.f, 0.f};
 	if (md == SPECTRAL_CHAOS) {
@@ -887,14 +950,48 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 		float p = clampf(c.partials[s], 0.f, 1.f);
 		float s1 = std::sin(kTwoPi * (float) sd.pairOdd);
 		float s2 = std::sin(kTwoPi * (float) sd.pairEven);
-		float m1 = std::sin(kTwoPi * ((float) sd.phaseOdd + fmCycles + p * 0.5f * s1));
-		float m2 = std::sin(kTwoPi * ((float) sd.phaseEven + fmCycles + p * 0.5f * s2));
 		float fb = clampf(c.slide[s], 0.f, 1.f);
+		float self1 = 0.f, self2 = 0.f;
+		if (wild.smooth > 0.f || sd.bendNow[0] != 0.f || sd.bendNow[1] != 0.f) {
+			// Wild: the two pairs argue over pitch. At uneven moments one of them
+			// jumps to another interval, chosen by where both waveforms are.
+			const float depth = wild.smooth * std::max(fb, WILD_CHAOS_SLIDE);
+			sd.wildDwell -= dt;
+			if (wild.now > 0.f && sd.wildDwell <= 0.f) {
+				float x = sd.fold.next(29.f * (sd.heardOdd + 0.7f * sd.heardEven) + 7.f * sd.chaosA);
+				float y = WildFold::frac(13.7f * x);
+				sd.bendTo[y < 0.5f ? 0 : 1] = depth * kWildChaos[(int) (x * 8.f) & 7] / 12.f;
+				sd.wildDwell = 0.05f + 0.6f * y * y;
+			}
+			else if (wild.home()) {
+				sd.bendTo[0] = sd.bendTo[1] = 0.f;
+			}
+			for (int k = 0; k < 2; ++k) {
+				sd.bendNow[k] += (sd.bendTo[k] - sd.bendNow[k]) * std::min(1.f, dt / WILD_GLIDE_SECONDS);
+				if (std::fabs(sd.bendTo[k] - sd.bendNow[k]) < 1e-6f)
+					sd.bendNow[k] = sd.bendTo[k];
+			}
+			const double upOdd = (std::exp2((double) sd.bendNow[0]) - 1.0) * dt;
+			const double upEven = (std::exp2((double) sd.bendNow[1]) - 1.0) * dt;
+			sd.phaseOdd = wrap01(sd.phaseOdd + upOdd * f0);
+			sd.phaseEven = wrap01(sd.phaseEven + upEven * fEven);
+			// Each modulator follows the other pair, so a jump is also a new timbre.
+			sd.pairOdd = wrap01(sd.pairOdd + upEven * f0 * ratio);
+			sd.pairEven = wrap01(sd.pairEven + upOdd * fEven * ratio);
+			s1 = std::sin(kTwoPi * (float) sd.pairOdd);
+			s2 = std::sin(kTwoPi * (float) sd.pairEven);
+			self1 = depth * p * 0.25f * sd.heardEven;
+			self2 = depth * p * 0.25f * sd.heardOdd;
+		}
+		float m1 = std::sin(kTwoPi * ((float) sd.phaseOdd + fmCycles + p * 0.5f * s1 + self1));
+		float m2 = std::sin(kTwoPi * ((float) sd.phaseEven + fmCycles + p * 0.5f * s2 + self2));
 		float c1 = std::tanh(sd.chaosA + fb * (m2 + 0.5f * sd.chaosC));
 		float c2 = std::tanh(sd.chaosB + fb * (m1 + 0.5f * sd.chaosD));
 		float c3 = std::tanh(sd.chaosC + fb * (s1 + 0.4f * c1));
 		float c4 = std::tanh(sd.chaosD + fb * (s2 + 0.4f * c2));
 		const float leak = std::exp(-CHAOS_LEAK_PER_S * dt);
+		pairV[0] = m1;
+		pairV[1] = m2;
 		sd.chaosA = leak * c1;
 		sd.chaosB = leak * c2;
 		sd.chaosC = leak * c3;
@@ -954,6 +1051,10 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 		sd.phaseOdd = syncedOdd;
 		sd.phaseEven = syncedEven;
 	}
+
+	const float memory = std::min(1.f, kTwoPi * 1500.f * dt);
+	sd.heardOdd += ((md == SPECTRAL_CHAOS ? pairV[0] : oddV) - sd.heardOdd) * memory;
+	sd.heardEven += ((md == SPECTRAL_CHAOS ? pairV[1] : evenV) - sd.heardEven) * memory;
 
 	// ---- Odd/Even pass through the sync corrector (a fixed latency of
 	// SyncCorrector::LATENCY samples on every output, so both sides and the
@@ -1050,11 +1151,12 @@ void SpectralEngine::processSide(int s, float f0, const SpectralControls& c, flo
 
 	// ---- Recover from any non-finite state instead of latching.
 	double chk = sd.phaseOdd + sd.phaseEven + sd.corePhase + sd.subPhase + sd.pairOdd + sd.pairEven +
-		sd.chaosA + sd.chaosB + sd.chaosC + sd.chaosD + sd.noiseLp + sd.noiseHp;
+		sd.chaosA + sd.chaosB + sd.chaosC + sd.chaosD + sd.noiseLp + sd.noiseHp + sd.heardOdd + sd.heardEven;
 	if (!std::isfinite(chk) || !std::isfinite(out.odd[s]) || !std::isfinite(out.even[s])) {
 		sd.phaseOdd = sd.phaseEven = sd.corePhase = sd.subPhase = sd.pairOdd = sd.pairEven = 0.0;
 		sd.chaosA = sd.chaosB = sd.chaosC = sd.chaosD = 0.f;
 		sd.noiseLp = sd.noiseHp = 0.f;
+		sd.heardOdd = sd.heardEven = 0.f;
 		sd.corrOdd.reset();
 		sd.corrEven.reset();
 		sd.delaySine.reset();
@@ -1105,6 +1207,7 @@ void SpectralEngine::process(const SpectralControls& cIn, SpectralOutputs& out) 
 		}
 		if (pendingClock[s]) {
 			pendingClock[s] = false;
+			sd.wildClock = true;
 			if (pendingExternal[s])
 				sd.lastClock = sampleCounter;
 			pendingExternal[s] = false;
@@ -1148,6 +1251,10 @@ void SpectralEngine::process(const SpectralControls& cIn, SpectralOutputs& out) 
 	}
 	fA = clampf(fA, 0.01f, 0.45f * sampleRate);
 	fB = clampf(fB, 0.01f, 0.45f * sampleRate);
+
+	wild.process(c.wild, dt);
+	wildSide(0, fA, c);
+	wildSide(1, fB, c);
 
 	// FM bus: each side's banks are modulated by the other side's core.
 	float modForA = std::sin(kTwoPi * (float) sides[1].corePhase);

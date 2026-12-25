@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "plugin.hpp"
 #include "ui/QuadfilterweaveWidget.hpp"
 
 namespace tapefield {
@@ -112,7 +113,11 @@ Quadfilterweave::Quadfilterweave() {
 	getParamQuantity(LEVEL_PARAM)->randomizeEnabled = false;
 	getParamQuantity(Q_PARAM)->randomizeEnabled = false;
 
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"How far each accent throws its peaks, which then hunt for the sound's energy and drift back to the knobs. "
+		"With no accents patched, strong hits in the audio do the throwing. Zero is the plain module.");
 	engine.prepare(48000.f);
+	engine.seedWild(random::uniform());
 }
 
 void Quadfilterweave::process(const ProcessArgs& args) {
@@ -153,6 +158,8 @@ void Quadfilterweave::process(const ProcessArgs& args) {
 
 	c.accentA = inputs[ACCENT_A_INPUT].getVoltage();
 	c.accentB = inputs[ACCENT_B_INPUT].getVoltage();
+	c.accentConnected = inputs[ACCENT_A_INPUT].isConnected() || inputs[ACCENT_B_INPUT].isConnected();
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 
 	c.lpRightConnected = outputs[LP_R_OUTPUT].isConnected();
 	c.bpRightConnected = outputs[BP_R_OUTPUT].isConnected();
@@ -203,6 +210,11 @@ json_t* Quadfilterweave::dataToJson() {
 	json_object_set_new(root, "accentModel", json_integer(accentModel.load()));
 	json_object_set_new(root, "oversample", json_integer(oversample.load()));
 	return root;
+}
+
+void Quadfilterweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
 }
 
 void Quadfilterweave::dataFromJson(json_t* root) {

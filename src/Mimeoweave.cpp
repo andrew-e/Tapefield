@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "plugin.hpp"
 #include "ui/MimeoweaveWidget.hpp"
 
 namespace tapefield {
@@ -79,7 +80,10 @@ Mimeoweave::Mimeoweave() {
 	getParamQuantity(REPEATS_PARAM)->randomizeEnabled = false;
 	getParamQuantity(MIX_PARAM)->randomizeEnabled = false;
 
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"How often a repeat is misheard and comes back at another multiple of the repeat time. Zero is the plain module.");
 	engine.prepare(48000.f);
+	engine.fold.seed(random::uniform());
 }
 
 float Mimeoweave::inputGainDb() const {
@@ -144,6 +148,7 @@ void Mimeoweave::process(const ProcessArgs& args) {
 	c.zone = params[ZONE_PARAM].getValue();
 	c.color = params[COLOR_PARAM].getValue();
 	c.rate = params[RATE_PARAM].getValue();
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 
 	c.mixCv = inputs[MIX_CV_INPUT].getVoltage();
 	c.repeatsCv = inputs[REPEATS_CV_INPUT].getVoltage();
@@ -256,6 +261,11 @@ json_t* Mimeoweave::dataToJson() {
 	json_object_set_new(rootJ, "noiseFloor", json_integer(engine.noiseFloor));
 	json_object_set_new(rootJ, "crossfadeMs", json_real(engine.crossfadeSeconds * 1000.f));
 	return rootJ;
+}
+
+void Mimeoweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
 }
 
 void Mimeoweave::dataFromJson(json_t* rootJ) {

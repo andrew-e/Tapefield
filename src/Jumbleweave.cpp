@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "plugin.hpp"
 #include "ui/JumbleweaveWidget.hpp"
 
 namespace tapefield {
@@ -46,7 +47,10 @@ Jumbleweave::Jumbleweave() {
 	getParamQuantity(ROTATE_ATT_PARAM)->description = "Bipolar depth for Rotate CV.";
 	getParamQuantity(BLEND_ATT_PARAM)->description = "Bipolar depth for Blend CV.";
 
+	configWild(this, WILD_PARAM, WILD_CV_INPUT,
+		"How often the router swaps two outputs, or puts one back, after a strong hit. Zero is the plain module.");
 	engine.prepare(48000.f);
+	engine.seedWild(random::uniform());
 }
 
 void Jumbleweave::process(const ProcessArgs& args) {
@@ -67,6 +71,7 @@ void Jumbleweave::process(const ProcessArgs& args) {
 	c.blendKnob = params[BLEND_PARAM].getValue();
 	c.blendCv = inputs[BLEND_CV_INPUT].getVoltage();
 	c.blendAtt = params[BLEND_ATT_PARAM].getValue();
+	c.wild = wildAmount(this, WILD_PARAM, WILD_CV_INPUT);
 
 	RouterOutputs out;
 	engine.process(c, out);
@@ -119,6 +124,11 @@ json_t* Jumbleweave::dataToJson() {
 	json_object_set_new(root, "version", json_integer(2));
 	json_object_set_new(root, "cleanSteps", json_boolean(engine.cleanSteps));
 	return root;
+}
+
+void Jumbleweave::paramsFromJson(json_t* rootJ) {
+	Module::paramsFromJson(rootJ);
+	migrateWild(this, WILD_PARAM, rootJ);
 }
 
 void Jumbleweave::dataFromJson(json_t* root) {

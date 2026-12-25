@@ -43,6 +43,8 @@ struct PanelLabels : Widget {
 		nvgText(args.vg, mm2px(30.f), mm2px(57.0f), "WOBBLE", NULL);
 		nvgText(args.vg, mm2px(52.f), mm2px(57.0f), "SMOOTH", NULL);
 		nvgText(args.vg, mm2px(52.f), mm2px(73.0f), "WOBBLE CV", NULL);
+		nvgText(args.vg, mm2px(8.f), mm2px(73.0f), "WILD CV", NULL);
+		nvgText(args.vg, mm2px(30.f), mm2px(72.5f), "WILD", NULL);
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xb8, 0xc8));
 		nvgFontSize(args.vg, mm2px(1.9f));
@@ -168,6 +170,9 @@ WobbleweaveWidget::WobbleweaveWidget(Wobbleweave* module) {
 	addParam(createParamCentered<RoundBlackKnob>(P(30, 63), module, Wobbleweave::WOGGLE_PARAM));
 	addOutput(createOutputCentered<PJ301MPort>(P(52, 63), module, Wobbleweave::SMOOTH_CV_OUTPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(52, 79), module, Wobbleweave::WOGGLE_CV_OUTPUT));
+
+	addInput(createInputCentered<PJ301MPort>(P(8, 79), module, Wobbleweave::WILD_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(30, 79), module, Wobbleweave::WILD_PARAM));
 
 	addInput(createInputCentered<PJ301MPort>(P(8, 94), module, Wobbleweave::SPEED_CV_INPUT));
 	addParam(createParamCentered<Trimpot>(P(30, 92), module, Wobbleweave::SPEED_ATT_PARAM));

@@ -25,6 +25,7 @@ struct Quadfilterweave : Module {
 		Q_ATT_PARAM,
 		SPREAD_L_ATT_PARAM,
 		SPREAD_R_ATT_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -38,6 +39,7 @@ struct Quadfilterweave : Module {
 		SPREAD_R_CV_INPUT,
 		ACCENT_A_INPUT,
 		ACCENT_B_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -66,6 +68,7 @@ struct Quadfilterweave : Module {
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* rootJ) override;
 	void publishSnapshot();
 };

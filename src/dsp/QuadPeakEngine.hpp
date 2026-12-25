@@ -5,6 +5,7 @@
 
 #include "Halfband.hpp"
 #include "StateVariableFilter.hpp"
+#include "Wild.hpp"
 
 namespace tapefield {
 
@@ -44,6 +45,9 @@ struct QuadfilterControls {
 
 	float accentA; // volts
 	float accentB; // volts
+	bool accentConnected; // either accent input is patched
+
+	float wild; // 0..1, knob plus CV
 
 	bool lpRightConnected;
 	bool bpRightConnected;
@@ -72,6 +76,8 @@ struct QuadfilterControls {
 		spreadRCvConnected = false;
 		accentA = 0.f;
 		accentB = 0.f;
+		accentConnected = false;
+		wild = 0.f;
 		lpRightConnected = false;
 		bpRightConnected = false;
 		hpRightConnected = false;
@@ -152,6 +158,17 @@ public:
 	static constexpr float ACCENT_SWEEP_DAMP = 0.5f;
 	static constexpr float ACCENT_DECAY_SECONDS = 0.15f;
 	static constexpr float ACCENT_PING = 0.5f;   // impulse into the targeted cores (2.5 V)
+	// Wild.
+	static constexpr float WILD_THROW_OCT = 5.f;       // width of a throw at full Wild
+	static constexpr float WILD_REACH_OCT = 3.f;       // furthest a peak strays from its knob position at full Wild
+	static constexpr float WILD_REIN_PER_S = 10.f;     // pull on a peak that is out of reach after Wild has come down
+	static constexpr float WILD_HUNT_OCT_PER_S = 2.5f; // drift of each peak towards the sound's energy
+	static constexpr float WILD_RETURN_PER_S = 0.5f;   // pull back to the knobs
+	static constexpr float WILD_ELBOW_OCT = 0.45f;     // peaks closer than this push each other apart
+	static constexpr float WILD_ELBOW_PER_S = 9.f;
+	static constexpr float WILD_HIT_LEVEL = 0.08f;     // onset threshold in the audio (1.0 = 5 V on both sides)
+	static constexpr float WILD_HIT_GAP = 0.09f;       // s, shortest time between hits
+	static constexpr float WILD_THROW_GAP = 0.02f;     // s, shortest time between throws (audio-rate accents)
 
 	// Options. Written by the module before each process() call.
 	int accentModel;
@@ -167,6 +184,9 @@ public:
 	void setSampleRate(float rate);
 	void reset();
 	void process(const QuadfilterControls& c, QuadfilterOutputs& out);
+	void seedWild(float x) {
+		fold.seed(x);
+	}
 
 	// Knob position -> damping k. Exposed for tests and displays.
 	static float dampingForQ(float q);
@@ -209,10 +229,21 @@ private:
 	float accentDecay;
 	int statusCounter;
 	float ping[2];
+	// Wild: how far each peak has wandered from its knobs, in octaves.
+	WildAmount wild;
+	WildFold fold;
+	WildOnset onset;
+	float hunt[QUAD_CORES] = {};
+	float coreLevel[QUAD_CORES] = {};
+	float sinceThrow[2] = {1.f, 1.f};
+	bool hunting = false;
+	int hitPair = 0;
 	float binHz[QUAD_BINS];
 	float lastIn[2] = {0.f, 0.f};
 	float lastOut[O_COUNT] = {};
 
+	void throwPeaks(int pair, float octaves);
+	void wander(float oct[QUAD_CORES]);
 	void processCores(float inL, float inR, float fs, float out[O_COUNT]);
 	void updateStatus(float baseHz, float qBase, float spreadL, float spreadR, float levelGain);
 };

@@ -20,6 +20,7 @@ struct Jumbleweave : Module {
 		BLEND_PARAM,
 		ROTATE_ATT_PARAM,
 		BLEND_ATT_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -31,6 +32,7 @@ struct Jumbleweave : Module {
 		IN_6_INPUT,
 		ROTATE_CV_INPUT,
 		BLEND_CV_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -54,6 +56,7 @@ struct Jumbleweave : Module {
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* rootJ) override;
 	void publishSnapshot();
 };

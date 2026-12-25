@@ -25,6 +25,7 @@ constexpr float kDroopVoltsPerSecond = 0.002f;
 constexpr float kAnalogNoise = 0.02f;       // V RMS on the sampled waveform
 constexpr float kSharkPeak = 0.75f;         // fraction of the cycle spent rising
 constexpr float kSharkCurve = 3.f;
+constexpr float kWildClockOct = 0.5f;       // Wild: clock octaves per volt of Wobble CV away from 5 V
 constexpr int kControlInterval = 16;
 
 float tri(float p) {
@@ -56,6 +57,7 @@ void WobbleEngine::reset() {
 	clockHz = 1.f / 60.f;
 	clockHigh = false;
 	internalTick = false;
+	wobbleHeld = 5.f;
 	extState = false;
 	disturbPrev = false;
 	frozen = false;
@@ -118,6 +120,12 @@ void WobbleEngine::process(const WobbleControls& c, WobbleOutputs& out) {
 
 	// 1. Clock: knob and Speed CV sum as LED currents into one vactrol.
 	float iKnob = std::pow(kKnobCurrentRange, clamp01(c.speed));
+	wild.process(c.wild, dt);
+	if (wild.smooth > 0.f) {
+		// Wild: the loop leans on the clock that drives it, so time bunches up
+		// and hesitates.
+		iKnob *= std::exp2(wild.smooth * kWildClockOct * (wobbleHeld - 5.f));
+	}
 	float cvV = c.speedCvConnected ? clampf(c.speedCv, 0.f, 8.f) : 8.f;
 	float iLed = iKnob + kCvCurrent * (cvV / 8.f) * clamp01(c.speedAtten);
 	ldrG += (iLed - ldrG) * (iLed > ldrG ? vactrolOnCoeff : vactrolOffCoeff);
@@ -127,6 +135,7 @@ void WobbleEngine::process(const WobbleControls& c, WobbleOutputs& out) {
 	if (clockPhase >= 1.f) {
 		clockPhase -= std::floor(clockPhase);
 		internalTick = true;
+		wobbleHeld = vc;
 	}
 	clockHigh = clockPhase < 0.5f;
 

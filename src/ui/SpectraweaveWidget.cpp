@@ -26,8 +26,10 @@ const float kFmTrimX = 106.f;
 const float kFmJackX = 119.f;
 const float kFmY[2] = {59.5f, 74.f};
 const float kFmLabelY[2] = {53.3f, 67.4f};
-const float kFollowX = 143.f;
-const float kIntervalX = 145.8f;
+const float kFollowX = 136.f;
+const float kIntervalX = 153.f;
+const float kWildX = 138.f;
+const float kWildCvX = 153.f;
 
 Vec P(float x, float y) {
 	return mm2px(Vec(x, y));
@@ -121,12 +123,14 @@ struct PanelLabels : Widget {
 		text(vg, kFmKnobX, kFmLabelY[0], "FM A (B>A)");
 		text(vg, kFmKnobX, kFmLabelY[1], "FM B (A>B)");
 		text(vg, kFollowX + 2.8f, kFmLabelY[0], "FOLLOW");
+		text(vg, kWildX, kFmLabelY[1], "WILD");
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.45f));
 		text(vg, kFmTrimX, kFmLabelY[0], "CV AMT");
 		text(vg, kFmJackX, kFmLabelY[0], "CV");
 		text(vg, kFmJackX, kFmLabelY[1], "CV");
-		text(vg, kIntervalX, kFmLabelY[1], "INTERVAL");
+		text(vg, kIntervalX, kFmLabelY[0], "INTERVAL");
+		text(vg, kWildCvX, kFmLabelY[1], "CV");
 	}
 };
 
@@ -385,9 +389,12 @@ SpectraweaveWidget::SpectraweaveWidget(Spectraweave* module) {
 	addParam(createParamCentered<VCVButton>(P(kFollowX, kFmY[0]), module, Spectraweave::FOLLOW_PARAM));
 	addChild(createLightCentered<MediumLight<GreenLight>>(P(kFollowX + kLightDX, kFmY[0]), module, Spectraweave::FOLLOW_LIGHT));
 
-	IntervalLed* interval = createWidgetCentered<IntervalLed>(P(kIntervalX, kFmY[1]));
+	addParam(createParamCentered<RoundBlackKnob>(P(kWildX, kFmY[1]), module, Spectraweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(kWildCvX, kFmY[1]), module, Spectraweave::WILD_CV_INPUT));
+
+	IntervalLed* interval = createWidgetCentered<IntervalLed>(P(kIntervalX, kFmY[0]));
 	interval->box.size = mm2px(Vec(3.f, 3.f));
-	interval->box.pos = P(kIntervalX, kFmY[1]).minus(interval->box.size.div(2.f));
+	interval->box.pos = P(kIntervalX, kFmY[0]).minus(interval->box.size.div(2.f));
 	interval->module = module;
 	addChild(interval);
 }

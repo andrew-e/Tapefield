@@ -8,10 +8,17 @@ namespace {
 constexpr float PI = 3.14159265358979323846f;
 constexpr float INV_SQRT8 = 0.35355339f;
 constexpr float kBaseDelay = 0.005f;   // s, line 0 at Size noon-ish scale 1
-constexpr float kMaxLineSeconds = 0.5f;
+constexpr float kMaxLineSeconds = 1.0f;
 constexpr int kControlInterval = 16;
 constexpr float kAgcThreshold = 0.35f;
 constexpr float kColorCut = 0.25f;
+
+// Wild.
+constexpr float kWildStretchOct = 1.2f;    // largest change of network size, +- octaves
+constexpr float kWildGlideSeconds = 0.03f; // path lengths glide to their new values
+constexpr float kWildMemorySeconds = 0.03f;
+constexpr float kWildHitLevel = 0.08f;     // onset threshold (1.0 = 5 V on both sides)
+constexpr float kWildHitGap = 0.09f;       // s, shortest time between two deals
 
 // Delay ratios chosen to stay >1 % away from simple p/q ratios (p, q <= 7).
 const float RATIOS[PlexusEngine::LINES] = {1.000f, 1.139f, 1.352f, 1.448f, 1.780f, 2.052f, 2.195f, 2.597f};
@@ -224,7 +231,15 @@ void PlexusEngine::reset() {
 		plexusS[ch] = 0.f;
 		sizeOffS[ch] = 0.f;
 		colorS[ch] = 0.55f;
+		heard[ch] = 0.f;
+		dealStart[ch] = 0;
+		dealStride[ch] = 1;
+		stretchOct[ch] = 0.f;
+		for (int i = 0; i < LINES; ++i)
+			shape[ch][i] = 0.f;
 	}
+	shaping = false;
+	onset = WildOnset();
 	wetEnv.reset();
 	inEnv.reset();
 	sendGain = 1.f;
@@ -330,6 +345,16 @@ void PlexusEngine::updateControl(const PlexusControls& c, float plexusT[CHANNELS
 	(void) c;
 }
 
+void PlexusEngine::dealPaths() {
+	for (int ch = 0; ch < CHANNELS; ++ch) {
+		float x = fold.next(37.f * heard[ch]);
+		dealStart[ch] = (int) (x * 8.f) & (LINES - 1);
+		float y = WildFold::frac(11.3f * x + 5.1f * heard[1 - ch]);
+		dealStride[ch] = 1 + 2 * ((int) (y * 4.f) & 3); // odd, so every length is used once
+		stretchOct[ch] = 2.f * kWildStretchOct * (y - 0.5f);
+	}
+}
+
 void PlexusEngine::process(const PlexusControls& c, const PlexusIO& in, PlexusIO& out) {
 	if (!prepared)
 		prepare(sampleRate);
@@ -377,13 +402,36 @@ void PlexusEngine::process(const PlexusControls& c, const PlexusIO& in, PlexusIO
 	// Line delays (per sample, so Size CV can run fast).
 	float size = clamp01(sizeKnob + sizeCvS);
 	bool firstDelays = delays[0][0] <= 0.f;
+	wild.process(c.wild, dt);
+	if (wild.smooth > 0.f)
+		shaping = true;
+	float unsettled = 0.f;
+	const float wildGlide = std::min(1.f, dt / kWildGlideSeconds);
 	for (int ch = 0; ch < CHANNELS; ++ch) {
 		scaleCh[ch] = std::exp2(-1.f + 5.f * size + sizeOffS[ch]);
 		float base = kBaseDelay * scaleCh[ch] * sampleRate;
+		float stretch = wild.smooth > 0.f ? std::exp2(wild.smooth * stretchOct[ch]) : 1.f;
 		for (int i = 0; i < LINES; ++i) {
 			float d = base * RATIOS[i] * (ch ? JITTER_R[i] : 1.f);
+			if (shaping) {
+				// Only the shape glides: Size and its CV keep their full speed.
+				float target = 0.f;
+				if (wild.smooth > 0.f) {
+					int j = (i * dealStride[ch] + dealStart[ch]) & (LINES - 1);
+					target = (1.f + (RATIOS[j] / RATIOS[i] - 1.f) * wild.smooth) * stretch - 1.f;
+				}
+				shape[ch][i] += (target - shape[ch][i]) * wildGlide;
+				unsettled = std::max(unsettled, std::fabs(shape[ch][i]));
+				d *= 1.f + shape[ch][i];
+			}
 			delays[ch][i] = d;
 		}
+	}
+	if (shaping && wild.smooth <= 0.f && unsettled < 1e-6f) {
+		shaping = false;
+		for (int ch = 0; ch < CHANNELS; ++ch)
+			for (int i = 0; i < LINES; ++i)
+				shape[ch][i] = 0.f;
 	}
 	if (controlCounter <= 0 || firstDelays) {
 		controlCounter = kControlInterval;
@@ -415,6 +463,11 @@ void PlexusEngine::process(const PlexusControls& c, const PlexusIO& in, PlexusIO
 			x = inputAp[ch][i].process(x, inApLen[ch][i], inApG);
 		diffused[ch] = x;
 	}
+
+	// Wild: a strong hit deals the path lengths again.
+	bool hit = onset.process(std::fabs(netIn[0]) + std::fabs(netIn[1]), dt, kWildHitLevel, kWildHitGap);
+	if (hit && wild.now > 0.f)
+		dealPaths();
 
 	// Read lines (with gentle per-line modulation in the dense region).
 	float y[CHANNELS][LINES];
@@ -492,6 +545,10 @@ void PlexusEngine::process(const PlexusControls& c, const PlexusIO& in, PlexusIO
 		w = lo * (1.f - t * 0.82f) + (w - lo) * (1.f + t * 0.82f);
 		wet[ch] = softLimit(w);
 	}
+
+	const float memory = std::min(1.f, dt / kWildMemorySeconds);
+	for (int ch = 0; ch < CHANNELS; ++ch)
+		heard[ch] += (wet[ch] - heard[ch]) * memory;
 
 	// Mix: the dry path is untouched.
 	float dryGain = std::cos(mixSmooth * PI * 0.5f);

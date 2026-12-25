@@ -3,6 +3,8 @@
 
 #include <rack.hpp>
 
+#include "dsp/Wild.hpp"
+
 using namespace rack;
 
 extern Plugin* pluginInstance;
@@ -26,6 +28,34 @@ void readSnapshot(M* m, S& out) {
 		if (s1 - s0 <= 1u)
 			return;
 	}
+}
+
+/** The Wild knob and its CV jack: the same range, default and names on every module. */
+inline void configWild(Module* m, int paramId, int inputId, const std::string& description) {
+	m->configParam(paramId, 0.f, 1.f, WILD_DEFAULT, "Wild", "%", 0.f, 100.f);
+	m->configInput(inputId, "Wild CV (10 V = full range)");
+	m->getParamQuantity(paramId)->description = description;
+}
+
+/** Knob plus CV. The engine clamps it to 0..1. */
+inline float wildAmount(Module* m, int paramId, int inputId) {
+	return m->params[paramId].getValue() + m->inputs[inputId].getVoltage() / 10.f;
+}
+
+/**
+ * Patches and presets saved before the Wild control existed carry no value
+ * for it. Load them with Wild at zero, so they sound as they were saved.
+ * Call after Module::paramsFromJson().
+ */
+inline void migrateWild(Module* m, int paramId, json_t* paramsJ) {
+	size_t i;
+	json_t* paramJ;
+	json_array_foreach(paramsJ, i, paramJ) {
+		json_t* idJ = json_object_get(paramJ, "id");
+		if (idJ && json_integer_value(idJ) == paramId)
+			return;
+	}
+	m->params[paramId].setValue(0.f);
 }
 
 } // namespace tapefield

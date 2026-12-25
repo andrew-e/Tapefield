@@ -329,6 +329,53 @@ static void testSelfOscillation() {
 	CHECK(level(1.f) > 0.1);
 }
 
+// Wild: repeats are misheard as musical multiples of the repeat time. Short
+// (pitched) repeats and Hold are left alone, and zero brings the time back.
+static void testWild() {
+	MimeoEngine e;
+	e.prepare(48000.f);
+	MimeoControls c;
+	c.zone = 0.3f;
+	c.repeats = 0.8f;
+	c.mix = 1.f;
+	c.leftConnected = c.rightConnected = true;
+	MimeoOutputs o;
+	double plain = 0.0;
+	int plainTicks = 0, otherTicks = 0;
+	auto run = [&](float wild, float seconds) {
+		c.wild = wild;
+		plainTicks = otherTicks = 0;
+		for (int i = 0; i < (int) (48000 * seconds); ++i) {
+			float env = std::exp(-(float) (i % 21000) / 2000.f);
+			c.audioL = c.audioR = 0.6f * env * std::sin(2.f * 3.14159265f * 300.f * i / 48000.f);
+			e.process(c, MimeoOutputs(), o);
+			CHECK(finite(o.l) && finite(o.r) && std::fabs(o.l) < 2.01f);
+			(std::fabs(e.cur[0].delay - plain) < 2.0 ? plainTicks : otherTicks)++;
+		}
+	};
+	run(0.f, 1.f);
+	plain = e.cur[0].delay;
+	run(1.f, 20.f);
+	CHECK(otherTicks > plainTicks);
+	run(WILD_DEFAULT, 40.f);
+	CHECK(otherTicks > 0 && plainTicks > 2 * otherTicks); // a bit wild: mostly in time
+	run(0.f, 1.f);
+	CHECK(e.mishear[0] == 1.0 && e.mishear[1] == 1.0);
+	CHECK(std::fabs(e.cur[0].delay - plain) < 1.0);
+	run(NAN, 1.f);
+	CHECK(e.mishear[0] == 1.0);
+	// Hold keeps its loop.
+	c.hold = true;
+	run(1.f, 5.f);
+	CHECK(otherTicks == 0);
+	c.hold = false;
+	// Zone 0 is a pitch.
+	c.zone = 0.f;
+	run(0.f, 1.f);
+	run(1.f, 5.f);
+	CHECK(e.mishear[0] == 1.0 && e.mishear[1] == 1.0);
+}
+
 int main() {
 	testZones();
 	testImpulseAndFeedback();
@@ -342,6 +389,7 @@ int main() {
 	testSkew();
 	testHoldWindow();
 	testSelfOscillation();
+	testWild();
 	if (failures) {
 		std::cerr << failures << " Mimeoweave test(s) failed\n";
 		return 1;

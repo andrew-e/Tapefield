@@ -43,6 +43,7 @@ struct Mimeoweave : Module {
 		ATT_ZONE_PARAM,
 		ATT_COLOR_PARAM,
 		ATT_RATE_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -58,6 +59,7 @@ struct Mimeoweave : Module {
 		HOLD_INPUT,
 		FLIP_INPUT,
 		TEMPO_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -103,6 +105,7 @@ struct Mimeoweave : Module {
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* rootJ) override;
 	void publishSnapshot();
 	float inputGainDb() const;

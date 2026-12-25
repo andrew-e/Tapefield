@@ -23,6 +23,12 @@ constexpr float RouterEngine::KNOB_SMOOTH_SECONDS;
 constexpr float RouterEngine::LED_DECAY_SECONDS;
 constexpr float RouterEngine::PLATEAU;
 constexpr float RouterEngine::PLATEAU_BLEND;
+constexpr float RouterEngine::WILD_FADE_SECONDS;
+constexpr float RouterEngine::WILD_HIT_LEVEL;
+constexpr float RouterEngine::WILD_HIT_GAP;
+constexpr float RouterEngine::WILD_WAIT_SECONDS;
+constexpr float RouterEngine::WILD_RETURN;
+constexpr float RouterEngine::WILD_HIT_GAIN;
 
 RouterEngine::RouterEngine() {
 	sampleRate = 48000.f;
@@ -36,6 +42,13 @@ RouterEngine::RouterEngine() {
 	lastBlend = 0.f;
 	lastClean = true;
 	matrixValid = false;
+	matrixPrimary = 0;
+	hitAge = hitPeak = hitWild = hitSum = 0.f;
+	hitWaiting = false;
+	orderFade = 1.f;
+	scrambled = false;
+	for (int o = 0; o < ROUTER_CHANNELS; ++o)
+		order[o] = orderFrom[o] = o;
 	for (int d = 0; d < ROUTER_CHANNELS; ++d)
 		coeff[d] = d == 0 ? 1.f : 0.f;
 }
@@ -46,6 +59,11 @@ void RouterEngine::prepare(float rate) {
 	smoothRotate = 0.f;
 	smoothBlend = 0.f;
 	matrixValid = false;
+	matrixPrimary = 0;
+	orderFade = 1.f;
+	scrambled = hitWaiting = false;
+	for (int o = 0; o < ROUTER_CHANNELS; ++o)
+		order[o] = orderFrom[o] = o;
 	status = RouterStatus();
 }
 
@@ -131,20 +149,118 @@ void RouterEngine::updateControls(const RouterControls& c) {
 	lastRotate = rotate;
 	lastBlend = blend;
 	lastClean = cleanSteps;
-	computeCoefficients(rotate, blend, cleanSteps, coeff, &status.primary);
+	computeCoefficients(rotate, blend, cleanSteps, coeff, &matrixPrimary);
+	updatePrimary();
+}
+
+void RouterEngine::updatePrimary() {
+	status.primary = matrixPrimary;
+	for (int o = 0; o < ROUTER_CHANNELS; ++o)
+		if (order[o] == matrixPrimary)
+			status.primary = o;
+}
+
+void RouterEngine::setOrder(const int next[ROUTER_CHANNELS]) {
+	for (int o = 0; o < ROUTER_CHANNELS; ++o) {
+		orderFrom[o] = order[o];
+		order[o] = next[o];
+	}
+	orderFade = 0.f;
+	scrambled = true;
+	updatePrimary();
+}
+
+void RouterEngine::decide(float amount) {
+	int next[ROUTER_CHANNELS];
+	int away[ROUTER_CHANNELS];
+	int numAway = 0;
+	for (int o = 0; o < ROUTER_CHANNELS; ++o) {
+		next[o] = order[o];
+		if (order[o] != o)
+			away[numAway++] = o;
+	}
+	float x = fold.next(WILD_HIT_GAIN * hitSum);
+	float y = WildFold::frac(11.3f * x);
+	float z = WildFold::frac(7.7f * y);
+	int a, b;
+	if (x < amount) {
+		// Swap any two outputs.
+		a = std::min(ROUTER_CHANNELS - 1, (int) (y * (float) ROUTER_CHANNELS));
+		b = (a + 1 + std::min(ROUTER_CHANNELS - 2, (int) (z * (float) (ROUTER_CHANNELS - 1)))) % ROUTER_CHANNELS;
+	}
+	else if (numAway > 0 && y < WILD_RETURN * (1.f - amount)) {
+		// Put one signal back where it belongs.
+		a = away[std::min(numAway - 1, (int) (z * (float) numAway))];
+		b = a;
+		for (int o = 0; o < ROUTER_CHANNELS; ++o)
+			if (order[o] == a)
+				b = o;
+	}
+	else {
+		return;
+	}
+	std::swap(next[a], next[b]);
+	setOrder(next);
+}
+
+void RouterEngine::updateWild(const RouterControls& c) {
+	const float dt = 1.f / sampleRate;
+	wild.process(c.wild, dt);
+	if (orderFade < 1.f) {
+		orderFade = std::min(1.f, orderFade + dt / WILD_FADE_SECONDS);
+		if (orderFade >= 1.f) {
+			scrambled = false;
+			for (int o = 0; o < ROUTER_CHANNELS; ++o)
+				scrambled = scrambled || order[o] != o;
+		}
+	}
+	float level = 0.f;
+	for (int i = 0; i < ROUTER_CHANNELS; ++i)
+		level += std::fabs(c.in[i]);
+	if (onset.process(level, dt, WILD_HIT_LEVEL, WILD_HIT_GAP)) {
+		hitWaiting = true;
+		hitAge = hitPeak = hitWild = hitSum = 0.f;
+	}
+	if (hitWaiting) {
+		// Wait for the hit to pass, so a gate or a note is not cut in two and
+		// the next one comes out somewhere else.
+		hitAge += dt;
+		for (int i = 0; i < ROUTER_CHANNELS; ++i)
+			hitSum += c.in[i] * (1.f + 0.37f * (float) i) * dt;
+		hitPeak = std::max(hitPeak, onset.fast);
+		hitWild = std::max(hitWild, wild.now);
+		if ((onset.fast < 0.5f * hitPeak || hitAge > WILD_WAIT_SECONDS) && orderFade >= 1.f) {
+			hitWaiting = false;
+			if (hitWild > 0.f)
+				decide(hitWild);
+		}
+	}
+	if (scrambled && orderFade >= 1.f && wild.home()) {
+		int plain[ROUTER_CHANNELS];
+		for (int o = 0; o < ROUTER_CHANNELS; ++o)
+			plain[o] = o;
+		setOrder(plain);
+	}
 }
 
 void RouterEngine::mix(const float* in, float* out) const {
+	float routed[ROUTER_CHANNELS];
 	for (int o = 0; o < ROUTER_CHANNELS; ++o) {
 		float sum = 0.f;
 		for (int i = 0; i < ROUTER_CHANNELS; ++i)
 			sum += coeff[wrap(o - i)] * in[i];
-		out[o] = sum;
+		routed[o] = sum;
+	}
+	for (int o = 0; o < ROUTER_CHANNELS; ++o) {
+		out[o] = routed[order[o]];
+		if (orderFade < 1.f)
+			out[o] = routed[orderFrom[o]] + (out[o] - routed[orderFrom[o]]) * orderFade;
 	}
 }
 
 void RouterEngine::process(const RouterControls& c, RouterOutputs& out) {
 	updateControls(c);
+	updateWild(c);
 	mix(c.in, out.out);
 	for (int o = 0; o < ROUTER_CHANNELS; ++o) {
 		float v = out.out[o];

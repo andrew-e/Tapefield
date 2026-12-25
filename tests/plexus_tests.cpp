@@ -331,6 +331,50 @@ static void testSendRamp() {
 	CHECK(mx < 2.f * 0.5f * 2.f * 3.14159265f * 220.f / 48000.f);
 }
 
+// Wild: hits deal the path lengths again; the network stays bounded and
+// returns exactly to its plain delays at zero.
+static void testWild() {
+	for (float sr : {44100.f, 96000.f}) {
+		PlexusEngine e;
+		e.prepare(sr);
+		PlexusControls c;
+		c.mix = 1.f;
+		c.size = 1.f;
+		c.decay = 1.f;
+		c.leftConnected = c.rightConnected = true;
+		PlexusIO in, out;
+		auto run = [&](float wild, float seconds) {
+			c.wild = wild;
+			float peak = 0.f;
+			for (int i = 0; i < (int) (sr * seconds); ++i) {
+				int k = i % (int) (sr * 0.31f);
+				float env = std::exp(-(float) k / (0.03f * sr));
+				in.l = 0.8f * env * std::sin(2.f * 3.14159265f * 330.f * i / sr);
+				in.r = 0.7f * env * std::sin(2.f * 3.14159265f * 247.f * i / sr);
+				e.process(c, in, out);
+				if (!finite(out.l) || !finite(out.r))
+					return 1e9f;
+				peak = std::max(peak, std::max(std::fabs(out.l), std::fabs(out.r)));
+			}
+			return peak;
+		};
+		run(0.f, 1.f);
+		float plain[8];
+		for (int i = 0; i < 8; ++i)
+			plain[i] = e.delays[0][i];
+		CHECK(!e.shaping);
+		CHECK(run(1.f, 6.f) < 1.6f);
+		float moved = 0.f;
+		for (int i = 0; i < 8; ++i)
+			moved = std::max(moved, std::fabs(e.delays[0][i] / plain[i] - 1.f));
+		CHECK(moved > 0.05f);
+		run(0.f, 1.5f);
+		CHECK(!e.shaping);
+		for (int i = 0; i < 8; ++i)
+			CHECK(e.delays[0][i] == plain[i]);
+	}
+}
+
 int main() {
 	testStability();
 	testInfiniteDecay();
@@ -342,6 +386,7 @@ int main() {
 	testDryAndEnvelope();
 	testInfiniteDecayHolds();
 	testSendRamp();
+	testWild();
 	if (failures) {
 		std::cerr << failures << " Plexweave test(s) failed\n";
 		return 1;

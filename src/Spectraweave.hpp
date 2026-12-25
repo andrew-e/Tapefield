@@ -78,6 +78,7 @@ struct Spectraweave : Module {
 		MODE_B_PARAM,
 		SHIFT_B_PARAM,
 		FOLLOW_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -95,6 +96,7 @@ struct Spectraweave : Module {
 		CLOCK_B_INPUT,
 		FM_A_CV_INPUT,
 		FM_B_CV_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -183,6 +185,7 @@ struct Spectraweave : Module {
 	void onAdd(const AddEvent& e) override;
 	void onSave(const SaveEvent& e) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* rootJ) override;
 	void publishSnapshot();
 

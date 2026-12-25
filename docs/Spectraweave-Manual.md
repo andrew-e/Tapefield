@@ -32,8 +32,8 @@ read left to right in the same order. Each strip has, from left to right:
 - **Mode** and **Shift** buttons with their lights, and the **Clock** input.
 - The four outputs: **Sine, Sub/CV, Odd, Even**.
 
-The middle band has the display, the FM controls, **Follow** and the
-**Interval** light.
+The middle band has the display, the FM controls, **Follow**, the **Interval**
+light and **Wild** with its CV input.
 
 ## Modes
 
@@ -145,6 +145,26 @@ so all eight outputs stay aligned.
 - **Interval** — lights green when the two cores are within 8 cents of unison,
   octaves, a just fifth (3:2) or a just fourth (4:3), and red near a just major
   third (5:4) or major sixth (5:3). Use it to tune the two sides by ear and eye.
+
+## Wild
+
+One knob makes both sides take decisions of their own, chosen by what each side
+is playing at that moment. Sine and Sub/CV are never affected, so they stay in
+tune.
+
+- **Array, Live and Noise:** on every new note (a pitch change of about a
+  semitone or more) and every clock, the Even harmonics may move to another
+  interval: an octave, a fifth, an octave and a fifth, a fourth down or an
+  octave down. All of them fuse with the Odd harmonics, so a melody stays in
+  tune while its timbre changes. Wild sets how often this happens. In Array and
+  Noise mode, Slide is also thrown to a new place, up to half its range either
+  way at full Wild. A held note decides again every one to five seconds.
+- **Chaos:** the two pairs argue over pitch. At uneven moments, many times a
+  second to about once a second, one pair jumps to a new interval. Wild and
+  Slide together set how far, and small amounts give small, detuned steps.
+- At zero the module only does what its controls say.
+
+The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
 
 ## Arrays
 
@@ -278,7 +298,7 @@ this module) and the gesture list.
 ## Specifications
 
 - 32 HP.
-- 26 parameters, 14 inputs, 8 outputs, 5 lights, a display and the Interval
+- 27 parameters, 15 inputs, 8 outputs, 5 lights, a display and the Interval
   light.
 - 2 × 128 harmonics; 16 array slots per side, up to 1024 spectra each.
 - About 6% of one 48 kHz core in Array mode and 9% in Live mode (measured on

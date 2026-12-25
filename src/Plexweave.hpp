@@ -51,6 +51,7 @@ struct Plexweave : Module {
 		ATT_DIFFUSE_PARAM,
 		ATT_DECAY_PARAM,
 		ATT_COLOR_PARAM,
+		WILD_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
@@ -64,6 +65,7 @@ struct Plexweave : Module {
 		DECAY_CV_INPUT,
 		COLOR_CV_INPUT,
 		SEND_INPUT,
+		WILD_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -95,6 +97,7 @@ struct Plexweave : Module {
 	void onSampleRateChange(const SampleRateChangeEvent& e) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;
+	void paramsFromJson(json_t* rootJ) override;
 	void dataFromJson(json_t* rootJ) override;
 	void publishSnapshot();
 };
