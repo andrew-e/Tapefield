@@ -20,36 +20,21 @@
   <rect width="300" height="380" rx="7" fill="url(#bg)"/>
   <rect x="4" y="4" width="292" height="372" rx="5" fill="none" stroke="#2a4a4e" stroke-width="1.5"/>
 
-  <!-- Control fields -->
-  <rect x="16" y="100" width="200" height="150" rx="3" fill="url(#panel)" opacity="0.55"/>
-  <rect x="16" y="270" width="200" height="92" rx="3" fill="#0b171c" opacity="0.35"/>
-
-  <!-- Four-peak motif: four vertical resonant lines -->
-  <g opacity="0.55">
-    <line x1="76" y1="118" x2="76" y2="232" stroke="#e89a52" stroke-width="1.2"/>
-    <line x1="112" y1="118" x2="112" y2="232" stroke="#e89a52" stroke-width="1.2"/>
-    <line x1="148" y1="118" x2="148" y2="232" stroke="#5cc8c0" stroke-width="1.2"/>
-    <line x1="184" y1="118" x2="184" y2="232" stroke="#5cc8c0" stroke-width="1.2"/>
-    <circle cx="76" cy="118" r="3" fill="#e89a52"/>
-    <circle cx="112" cy="118" r="3" fill="#e89a52"/>
-    <circle cx="148" cy="118" r="3" fill="#5cc8c0"/>
-    <circle cx="184" cy="118" r="3" fill="#5cc8c0"/>
+  <!-- each knob with its CV -->
+  <g fill="#1a3a40" fill-opacity="0.36" stroke="#2c5a5e" stroke-width="0.7" stroke-opacity="0.8">
+    <rect x="76.2" y="144" width="153.8" height="67" rx="5"/>
+    <rect x="19.5" y="214.4" width="108.7" height="49.6" rx="5"/>
+    <rect x="164.2" y="214.4" width="74.7" height="49.6" rx="5"/>
+    <rect x="19.5" y="273.4" width="108.7" height="49.6" rx="5"/>
+    <rect x="164.2" y="273.4" width="108.7" height="49.6" rx="5"/>
   </g>
 
-  <!-- Stereo arcs -->
-  <g opacity="0.25" fill="none" stroke="#3e7b7b" stroke-width="0.8">
-    <path d="M 30 250 C 80 300, 220 300, 270 250"/>
-    <path d="M 45 250 C 90 285, 210 285, 255 250"/>
-    <path d="M 60 250 C 100 270, 200 270, 240 250"/>
-  </g>
-
-  <!-- Subtle grid -->
-  <g stroke="#1b3439" stroke-width="0.5" opacity="0.7">
-    <line x1="20" y1="36" x2="280" y2="36"/>
-    <line x1="20" y1="100" x2="280" y2="100"/>
-    <line x1="20" y1="250" x2="280" y2="250"/>
-    <line x1="20" y1="270" x2="280" y2="270"/>
-    <line x1="20" y1="362" x2="280" y2="362"/>
+  <!-- Four-peak motif: four resonant peaks under the controls -->
+  <g opacity="0.5" fill="none" stroke-width="1.1">
+    <path d="M22 352 C60 352, 68 350, 74 334 C80 350, 92 352, 150 352" stroke="#e89a52"/>
+    <path d="M22 352 C96 352, 108 350, 114 334 C120 350, 132 352, 190 352" stroke="#e89a52"/>
+    <path d="M110 352 C168 352, 180 350, 186 334 C192 350, 204 352, 278 352" stroke="#5cc8c0"/>
+    <path d="M150 352 C208 352, 220 350, 226 334 C232 350, 240 352, 278 352" stroke="#5cc8c0"/>
   </g>
 
   <!-- Top and bottom accents -->

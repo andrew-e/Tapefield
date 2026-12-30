@@ -43,11 +43,11 @@ inline float wildAmount(Module* m, int paramId, int inputId) {
 }
 
 /**
- * Patches and presets saved before the Wild control existed carry no value
- * for it. Load them with Wild at zero, so they sound as they were saved.
- * Call after Module::paramsFromJson().
+ * Patches and presets saved before a control existed carry no value for it.
+ * Load them with the value that makes them sound as they were saved. Call
+ * after Module::paramsFromJson().
  */
-inline void migrateWild(Module* m, int paramId, json_t* paramsJ) {
+inline void migrateParam(Module* m, int paramId, json_t* paramsJ, float value) {
 	size_t i;
 	json_t* paramJ;
 	json_array_foreach(paramsJ, i, paramJ) {
@@ -55,7 +55,12 @@ inline void migrateWild(Module* m, int paramId, json_t* paramsJ) {
 		if (idJ && json_integer_value(idJ) == paramId)
 			return;
 	}
-	m->params[paramId].setValue(0.f);
+	m->params[paramId].setValue(value);
+}
+
+/** Wild is off in files from before it existed. */
+inline void migrateWild(Module* m, int paramId, json_t* paramsJ) {
+	migrateParam(m, paramId, paramsJ, 0.f);
 }
 
 } // namespace tapefield

@@ -197,14 +197,6 @@
       "inputModuleId": 13,
       "inputId": 2,
       "color": "#e89a52"
-    },
-    {
-      "id": 10,
-      "outputModuleId": 1,
-      "outputId": 7,
-      "inputModuleId": 13,
-      "inputId": 3,
-      "color": "#5cc8c0"
     }
   ]
 }

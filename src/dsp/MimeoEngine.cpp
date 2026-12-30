@@ -1,6 +1,7 @@
 #include "MimeoEngine.hpp"
 
 #include <algorithm>
+#include <complex>
 
 namespace tapefield {
 
@@ -29,19 +30,21 @@ const double MISHEAR[8] = {1.0, 0.5, 1.5, 2.0 / 3.0, 1.0, 0.75, 1.25, 0.25};
 // against impulse responses; see dev/calibration.md.
 constexpr int kColorPoints = 6;
 const float C_POS[kColorPoints] = {0.f, 0.2f, 0.45f, 0.65f, 0.8f, 1.f};
-const float C_LP[kColorPoints] = {700.f, 2800.f, 3500.f, 7000.f, 20000.f, 20000.f};
-const float C_LPQ[kColorPoints] = {0.7f, 0.7f, 2.5f, 0.8f, 0.707f, 0.707f};
+const float C_LP[kColorPoints] = {700.f, 2800.f, 3500.f, 7000.f, 11000.f, 8000.f};
+const float C_LPQ[kColorPoints] = {0.7f, 0.7f, 1.25f, 0.8f, 0.707f, 0.707f};
 const float C_4P[kColorPoints] = {1.f, 1.f, 0.f, 0.f, 0.f, 0.f};
 const float C_HP[kColorPoints] = {150.f, 80.f, 300.f, 45.f, 5.f, 450.f};
 const float C_BELLHZ[kColorPoints] = {1200.f, 1200.f, 1200.f, 100.f, 100.f, 100.f};
-const float C_BELLDB[kColorPoints] = {0.f, 0.f, 3.f, 2.f, 0.f, 0.f};
-const float C_SHELFDB[kColorPoints] = {0.f, 0.f, 0.f, 0.f, 0.f, 6.f};
+const float C_BELLDB[kColorPoints] = {0.f, 0.f, 2.5f, 1.5f, 0.f, 0.f};
+const float C_SHELFDB[kColorPoints] = {0.f, 0.f, 0.f, 0.f, 0.f, 5.f};
 const float C_PREGAIN[kColorPoints] = {1.5f, 1.2f, 2.f, 1.3f, 1.f, 1.f};
 const float C_DRIVE[kColorPoints] = {1.f, 1.f, 1.f, 1.f, 0.f, 0.f};
-const float C_LEVEL[kColorPoints] = {0.6f, 0.8f, 0.85f, 0.95f, 1.f, 1.f};
+const float C_LEVEL[kColorPoints] = {0.6f, 0.8f, 0.9f, 0.95f, 1.f, 1.f};
 const float C_CRUSH[kColorPoints] = {0.f, 0.f, 0.f, 0.f, 0.f, 1.f};
 const float C_WOW[kColorPoints] = {0.003f, 0.0015f, 0.0008f, 0.001f, 0.f, 0.f};
 constexpr float kColorNeutral = 0.8f;
+constexpr float kShelfHz = 5000.f;
+constexpr float kBellQ = 0.9f;
 
 const int HALO_LEN[2][4] = {{113, 337, 509, 761}, {127, 353, 541, 797}};
 
@@ -230,6 +233,7 @@ void MimeoEngine::prepare(float rate) {
 			haloAp[ch][i].prepare((int) std::ceil(maxLen) + 4);
 		}
 	}
+	prepareLoopTrim();
 	kKnob30 = coeff(0.03f, sampleRate);
 	kCv1 = coeff(0.001f, sampleRate);
 	kMicro = coeff(0.0003f, sampleRate);
@@ -307,9 +311,7 @@ float MimeoEngine::repeatsGain(float r) const {
 	return 0.985f + (r - 0.70f) / 0.30f * 0.45f;
 }
 
-void MimeoEngine::computeColor(float color) {
-	color = clamp01(color);
-	ColorParams& p = colorParams;
+void MimeoEngine::readColorTables(float color, ColorParams& p) {
 	p.lpHz = interp(C_LP, color, true);
 	p.lpQ = interp(C_LPQ, color, false);
 	p.fourPole = interp(C_4P, color, false);
@@ -324,13 +326,62 @@ void MimeoEngine::computeColor(float color) {
 	p.wow = interp(C_WOW, color, false);
 	// Exactly transparent at the neutral point, blending in over +-0.04.
 	p.wet = std::min(1.f, std::fabs(color - kColorNeutral) / 0.04f);
+}
+
+// The most the Color filter raises any frequency, for small signals. Follows
+// ColorChannel::process(); the saturation there has unity gain at low level.
+float MimeoEngine::colorPeak(float color) const {
+	typedef std::complex<float> cf;
+	ColorParams p;
+	readColorTables(color, p);
+	const int POINTS = 160;
+	const float top = std::min(20000.f, 0.45f * sampleRate);
+	float peak = 0.f;
+	for (int i = 0; i < POINTS; ++i) {
+		const float f = 30.f * std::pow(top / 30.f, (float) i / (POINTS - 1));
+		const float w = std::tan(PI * f / sampleRate);
+		auto svf = [&](float fc, float q, cf& bp, cf& hp) {
+			const float g = std::tan(PI * std::min(fc, 0.49f * sampleRate) / sampleRate);
+			const cf s(0.f, w / g);
+			const cf lp = 1.f / (1.f + s / q + s * s);
+			bp = s * lp;
+			hp = s * s * lp;
+			return lp;
+		};
+		cf bp, hpOut, y, shelfHp;
+		svf(p.hpHz, 0.707f, bp, y);
+		const cf l1 = svf(p.lpHz, p.lpQ, bp, hpOut);
+		const cf l2 = l1 * svf(p.lpHz, 0.707f, bp, hpOut);
+		y *= l1 + (l2 - l1) * p.fourPole;
+		svf(p.bellHz, kBellQ, bp, hpOut);
+		y *= 1.f + (dbToGain(p.bellGain) - 1.f) * bp / kBellQ;
+		svf(kShelfHz, 0.707f, bp, shelfHp);
+		y *= 1.f + (dbToGain(p.shelfGain) - 1.f) * shelfHp;
+		y *= p.level;
+		peak = std::max(peak, std::abs(1.f + (y - 1.f) * p.wet));
+	}
+	return peak;
+}
+
+void MimeoEngine::prepareLoopTrim() {
+	for (int i = 0; i <= TRIM_STEPS; ++i)
+		loopTrim[i] = 1.f / std::max(1.f, colorPeak((float) i / TRIM_STEPS));
+}
+
+void MimeoEngine::computeColor(float color) {
+	color = clamp01(color);
+	ColorParams& p = colorParams;
+	readColorTables(color, p);
+	const float at = color * TRIM_STEPS;
+	const int step = std::min(TRIM_STEPS - 1, (int) at);
+	p.loopTrim = loopTrim[step] + (loopTrim[step + 1] - loopTrim[step]) * (at - step);
 	for (int ch = 0; ch < 2; ++ch) {
 		ColorChannel& cc = colorCh[ch];
 		cc.hp.set(p.hpHz, 0.707f, sampleRate);
 		cc.lp1.set(p.lpHz, p.lpQ, sampleRate);
 		cc.lp2.set(p.lpHz, 0.707f, sampleRate);
-		cc.bell.set(p.bellHz, 0.9f, sampleRate);
-		cc.shelf.set(5000.f, 0.707f, sampleRate);
+		cc.bell.set(p.bellHz, kBellQ, sampleRate);
+		cc.shelf.set(kShelfHz, 0.707f, sampleRate);
 	}
 }
 
@@ -762,7 +813,8 @@ void MimeoEngine::process(const MimeoControls& c, const MimeoOutputs&, MimeoOutp
 	float fbR = col[1] + haloFb * (hR - col[1]);
 
 	// ---- Feedback gain, linked limiter, soft saturation.
-	float g = feedbackGain;
+	// Color shapes the repeats, but Repeats alone decides whether they grow.
+	float g = feedbackGain * colorParams.loopTrim;
 	fbL *= g;
 	fbR *= g;
 	float peak = std::max(std::fabs(fbL), std::fabs(fbR));

@@ -5,16 +5,16 @@ Mimeoweave is a stereo repeater built on one long delay memory. Eight nested Zon
 ## Controls
 
 - **Mix** — equal-power dry/wet balance. When Mix CV is patched, the Mix knob becomes the attenuator for that CV.
-- **Repeats** — feedback. Low settings give a single repeat. Unity feedback is around 2:00; beyond that the repeats grow into self-oscillation, held in check by a linked limiter and soft saturation.
+- **Repeats** — feedback. Low settings give a single repeat. Unity feedback is around 2:00; beyond that the repeats grow into self-oscillation, held in check by a linked limiter and soft saturation. Below that point they always die away, whatever Color and Smear are doing; a strong Color may move the point a little further up.
 - **Smear** — stereo allpass diffusion after the Color filter. Low settings soften the repeats; high settings blur them into a reverb-like wash. Smear reaches the output at any Repeats setting and is fed back into the loop as it approaches maximum.
 - **Zone** — one of eight repeat-time ranges, each an equal eighth of the knob travel. Zone changes crossfade between two read heads, so they never glide in pitch.
-- **Color** — morphing filter and saturation in the feedback path. Fully counterclockwise is dark, saturated and slightly wobbly. The middle has a resonant low-pass and a warm bump. Around 3:00 the loop is clean and neutral. Fully clockwise is bright and gritty.
+- **Color** — morphing filter and saturation in the feedback path. Fully counterclockwise is dark, saturated and slightly wobbly. The middle has a slightly resonant low-pass and a warm bump. Around 3:00 the loop is clean and neutral. Fully clockwise is bright and gritty. Every pass goes through the filter again, so the colour deepens as the repeats fade, and with Repeats past 2:00 it decides which pitch the self-oscillation settles on.
 - **Rate** — repeat time within the Zone. Clockwise is shorter. Turning Rate by hand moves the read head with a little inertia, so it produces Doppler pitch bends like a tape delay.
 - **Hold** — freezes the memory. No new audio is written and the repeats stop decaying. While holding, Rate sets the loop length and Repeats moves the loop's start further back in time. Zone, Color and Smear stay playable.
 - **Flip** — reverses playback. In Zones 2–7, two crossfaded reverse heads play backwards at the current repeat time. In Zones 0 and 1, playback flips in very short blocks for a fast-reversal grain effect.
 - **Skew** — short press toggles Skew. While Skew is on, turning Rate moves the left and right repeat times apart from the point where Skew was engaged. Turning Skew off keeps the offset until Rate is reset by engaging Skew again. Hold Skew for half a second to toggle Ping Pong; the Skew light flashes while Ping Pong is on.
 - **Wild** — how often a repeat is misheard. At the end of a repeat the echo may come back at another multiple of the repeat time (¼, ½, ⅔, ¾, 1¼ or 1½), with the same crossfade as a Zone change. What the repeat sounds like decides whether it happens and which multiple it takes, separately for left and right. At 25 % most repeats stay in time and a stray one soon returns; fully clockwise the pattern rarely settles. Repeats shorter than 20 ms are heard as a pitch and are left alone, and so is whatever Hold is holding. At zero the repeats are always in time. The knob starts at 25 %. **Wild CV** is added to it: 10 V covers the whole range, and negative CV pulls it down.
-- **Zone, Color and Rate CV amount** — attenuverters for the three CV inputs beneath them.
+- **Zone, Color and Rate CV amount** — attenuverters for the CV inputs beside them. Every CV and gate input sits next to the control it moves.
 
 ## Zones
 

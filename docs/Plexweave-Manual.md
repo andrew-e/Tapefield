@@ -30,7 +30,7 @@ In L/R ─> mono normalling ─> Level ─> Send gate (3 ms ramp) ─> input dif
 ## Inputs and outputs
 
 - **In L / In R** — patch only the left for mono-to-stereo, only the right to feed both sides, or both for stereo.
-- **CV row** — one bipolar input and attenuverter each for Mix, Link, Weave, Size, Diffuse, Decay and Color. ±10 V at full attenuverter sweeps the whole range. **Wild** CV, at the end of the row, has no attenuverter.
+- **CV inputs** — beside their knobs: one bipolar input and attenuverter each for Mix, Link, Weave, Size, Diffuse, Decay and Color. ±10 V at full attenuverter sweeps the whole range. **Wild** CV, at the end of the row, has no attenuverter.
 - **Send** — gate, normalled open. When low, no new sound enters the network but the dry signal still passes. The gate ramps over 3 ms, so clocked Send does not click.
 - **Out L / Out R** — when only one output is patched it carries a mono sum.
 - **CV Out** — envelope follower, 0–8 V, following the wet signal by default.

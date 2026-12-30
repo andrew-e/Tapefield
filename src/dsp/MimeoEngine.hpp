@@ -122,6 +122,7 @@ struct MimeoEngine {
 		float crush = 0.f;   // 0..1 early-digital grit
 		float wet = 1.f;     // 0 at the neutral point
 		float wow = 0.f;
+		float loopTrim = 1.f; // keeps the loudest frequency from growing on every pass
 	};
 
 	struct ColorChannel {
@@ -154,6 +155,8 @@ struct MimeoEngine {
 
 	ColorChannel colorCh[2];
 	ColorParams colorParams;
+	static constexpr int TRIM_STEPS = 80;
+	float loopTrim[TRIM_STEPS + 1] = {};
 	ModAllpass haloAp[2][4];
 	float haloLen[2][4] = {};
 
@@ -252,6 +255,9 @@ struct MimeoEngine {
 	static float tempoDivision(int idx);
 	float repeatsGain(float r) const;
 	void computeColor(float color);
+	static void readColorTables(float color, ColorParams& p);
+	float colorPeak(float color) const;
+	void prepareLoopTrim();
 	float noise();
 
 private:

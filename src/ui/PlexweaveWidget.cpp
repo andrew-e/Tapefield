@@ -28,46 +28,47 @@ struct PanelLabels : Widget {
 		nvgText(args.vg, mm2px(6.f), mm2px(12.0f), "STEREO NETWORK TEXTURIZER", NULL);
 
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		auto text = [&](float x, float y, const char* t) {
+			nvgText(args.vg, mm2px(x), mm2px(y), t, NULL);
+		};
 		nvgFillColor(args.vg, nvgRGB(0xb8, 0xc9, 0xc9));
-		nvgFontSize(args.vg, mm2px(2.25f));
-
-		nvgText(args.vg, mm2px(8.f), mm2px(31.0f), "IN L", NULL);
-		nvgText(args.vg, mm2px(18.f), mm2px(31.0f), "IN R", NULL);
-		nvgText(args.vg, mm2px(62.f), mm2px(31.0f), "OUT L", NULL);
-		nvgText(args.vg, mm2px(72.f), mm2px(31.0f), "OUT R", NULL);
-		nvgText(args.vg, mm2px(31.f), mm2px(34.0f), "LEVEL", NULL);
-		nvgText(args.vg, mm2px(49.f), mm2px(34.0f), "MIX", NULL);
+		nvgFontSize(args.vg, mm2px(2.05f));
+		text(4.8f, 16.3f, "IN L");
+		text(14.7f, 16.3f, "IN R");
+		text(26.2f, 16.3f, "LEVEL");
+		text(38.f, 16.3f, "MIX");
+		text(67.2f, 16.3f, "OUT L");
+		text(77.1f, 16.3f, "OUT R");
+		text(51.5f, 96.6f, "SEND");
+		text(64.f, 96.6f, "CV OUT");
+		text(9.5f, 110.8f, "SKEW");
+		text(22.f, 110.8f, "MODE");
 
 		nvgFillColor(args.vg, nvgRGB(0xd8, 0xa5, 0x72));
-		nvgFontSize(args.vg, mm2px(2.7f));
-		nvgText(args.vg, mm2px(13.f), mm2px(49.0f), "WEAVE", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(41.8f), "SIZE", NULL);
-		nvgText(args.vg, mm2px(67.f), mm2px(49.0f), "DECAY", NULL);
-		nvgText(args.vg, mm2px(13.f), mm2px(69.0f), "DIFFUSE", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(69.0f), "LINK", NULL);
-		nvgText(args.vg, mm2px(67.f), mm2px(69.0f), "COLOR", NULL);
-		nvgText(args.vg, mm2px(67.f), mm2px(85.8f), "WILD", NULL);
+		nvgFontSize(args.vg, mm2px(2.4f));
+		text(9.5f, 46.4f, "WEAVE");
+		text(51.5f, 46.4f, "SIZE");
+		text(9.5f, 64.8f, "DECAY");
+		text(51.5f, 64.8f, "LINK");
+		text(9.5f, 80.3f, "DIFFUSE");
+		text(51.5f, 80.3f, "COLOR");
+		text(9.5f, 95.8f, "WILD");
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xa8, 0xa8));
-		nvgFontSize(args.vg, mm2px(2.05f));
-		const char* attLabels[] = {"MIX", "LNK", "WVE", "SIZE", "DIF", "DEC", "COL", "WILD"};
-		float attX[] = {8, 18, 28, 38, 48, 58, 68, 78};
-		for (int i = 0; i < 8; ++i)
-			nvgText(args.vg, mm2px(attX[i]), mm2px(106.7f), attLabels[i], NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0xd8, 0xa5, 0x72));
-		nvgFontSize(args.vg, mm2px(2.0f));
-		nvgText(args.vg, mm2px(22.f), mm2px(117.3f), "SEND", NULL);
-		nvgText(args.vg, mm2px(58.f), mm2px(117.3f), "CV OUT", NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0xb8, 0xc9, 0xc9));
-		nvgFontSize(args.vg, mm2px(2.2f));
-		nvgText(args.vg, mm2px(31.f), mm2px(85.8f), "SKEW", NULL);
-		nvgText(args.vg, mm2px(50.f), mm2px(85.8f), "MODE", NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0x7d, 0x5a, 0x38));
-		nvgFontSize(args.vg, mm2px(1.8f));
-		nvgText(args.vg, mm2px(31.f), mm2px(99.2f), "AMOUNT", NULL);
+		nvgFontSize(args.vg, mm2px(1.7f));
+		const float ys[] = {55.f, 71.5f, 87.f, 102.5f};
+		text(47.4f, 16.3f, "AMOUNT");
+		text(55.9f, 16.3f, "CV");
+		for (int row = 0; row < 3; ++row) {
+			for (float x : {22.f, 64.f})
+				text(x, ys[row] - 6.f, "AMOUNT");
+			for (float x : {33.5f, 75.5f})
+				text(x, ys[row] - 6.f, "CV");
+		}
+		text(22.f, ys[3] - 6.f, "CV");
+		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		text(31.f, 115.6f, "INVERSE");
+		text(31.f, 120.4f, "TANDEM");
 	}
 };
 
@@ -214,53 +215,52 @@ PlexweaveWidget::PlexweaveWidget(Plexweave* module) {
 	labels->setSize(box.size);
 	addChild(labels);
 
-	PlexusDisplay* display = createWidget<PlexusDisplay>(P(9.f, 15.f));
+	PlexusDisplay* display = createWidget<PlexusDisplay>(P(0.8f, 29.4f));
 	display->module = module;
-	display->setSize(mm2px(Vec(63.f, 14.5f)));
+	display->setSize(mm2px(Vec(80.4f, 13.1f)));
 	addChild(display);
 
-	addInput(createInputCentered<PJ301MPort>(P(8, 36.5f), module, Plexweave::AUDIO_L_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(18, 36.5f), module, Plexweave::AUDIO_R_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(62, 36.5f), module, Plexweave::AUDIO_L_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(72, 36.5f), module, Plexweave::AUDIO_R_OUTPUT));
+	// In, Level, Mix and Out across the top, in the same order on every module that has them.
+	addInput(createInputCentered<PJ301MPort>(P(4.8f, 22.5f), module, Plexweave::AUDIO_L_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(14.7f, 22.5f), module, Plexweave::AUDIO_R_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(26.2f, 22.5f), module, Plexweave::LEVEL_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(38, 22.5f), module, Plexweave::MIX_PARAM));
+	addParam(createParamCentered<Trimpot>(P(47.4f, 22.5f), module, Plexweave::ATT_MIX_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(55.9f, 22.5f), module, Plexweave::MIX_CV_INPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(67.2f, 22.5f), module, Plexweave::AUDIO_L_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(77.1f, 22.5f), module, Plexweave::AUDIO_R_OUTPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(31, 40), module, Plexweave::LEVEL_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(49, 40), module, Plexweave::MIX_PARAM));
+	// Every knob with its CV amount and CV input beside it.
+	addParam(createParamCentered<RoundLargeBlackKnob>(P(9.5f, 55), module, Plexweave::PLEXUS_PARAM));
+	addParam(createParamCentered<Trimpot>(P(22, 55), module, Plexweave::ATT_PLEXUS_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(33.5f, 55), module, Plexweave::PLEXUS_CV_INPUT));
+	addParam(createParamCentered<RoundLargeBlackKnob>(P(51.5f, 55), module, Plexweave::SIZE_PARAM));
+	addParam(createParamCentered<Trimpot>(P(64, 55), module, Plexweave::ATT_SIZE_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(75.5f, 55), module, Plexweave::SIZE_CV_INPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(13, 57), module, Plexweave::PLEXUS_PARAM));
-	addParam(createParamCentered<RoundHugeBlackKnob>(P(40, 55), module, Plexweave::SIZE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(67, 57), module, Plexweave::DECAY_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(9.5f, 71.5f), module, Plexweave::DECAY_PARAM));
+	addParam(createParamCentered<Trimpot>(P(22, 71.5f), module, Plexweave::ATT_DECAY_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(33.5f, 71.5f), module, Plexweave::DECAY_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(51.5f, 71.5f), module, Plexweave::COUPLE_PARAM));
+	addParam(createParamCentered<Trimpot>(P(64, 71.5f), module, Plexweave::ATT_COUPLE_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(75.5f, 71.5f), module, Plexweave::COUPLE_CV_INPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(13, 77), module, Plexweave::DIFFUSE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(40, 77), module, Plexweave::COUPLE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(67, 77), module, Plexweave::COLOR_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(9.5f, 87), module, Plexweave::DIFFUSE_PARAM));
+	addParam(createParamCentered<Trimpot>(P(22, 87), module, Plexweave::ATT_DIFFUSE_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(33.5f, 87), module, Plexweave::DIFFUSE_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(51.5f, 87), module, Plexweave::COLOR_PARAM));
+	addParam(createParamCentered<Trimpot>(P(64, 87), module, Plexweave::ATT_COLOR_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(75.5f, 87), module, Plexweave::COLOR_CV_INPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(31, 93), module, Plexweave::SKEW_PARAM));
-	addParam(createParamCentered<VCVButton>(P(50, 93), module, Plexweave::SKEW_MODE_PARAM));
-	addChild(createLightCentered<MediumLight<YellowLight>>(P(43, 88), module, Plexweave::SKEW_INVERSE_LIGHT));
-	addChild(createLightCentered<MediumLight<GreenLight>>(P(57, 88), module, Plexweave::SKEW_TANDEM_LIGHT));
+	addParam(createParamCentered<RoundBlackKnob>(P(9.5f, 102.5f), module, Plexweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(22, 102.5f), module, Plexweave::WILD_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(51.5f, 102.5f), module, Plexweave::SEND_INPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(64, 102.5f), module, Plexweave::CV_OUTPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(67, 93), module, Plexweave::WILD_PARAM));
-
-	addParam(createParamCentered<Trimpot>(P(8, 103), module, Plexweave::ATT_MIX_PARAM));
-	addParam(createParamCentered<Trimpot>(P(18, 103), module, Plexweave::ATT_COUPLE_PARAM));
-	addParam(createParamCentered<Trimpot>(P(28, 103), module, Plexweave::ATT_PLEXUS_PARAM));
-	addParam(createParamCentered<Trimpot>(P(38, 103), module, Plexweave::ATT_SIZE_PARAM));
-	addParam(createParamCentered<Trimpot>(P(48, 103), module, Plexweave::ATT_DIFFUSE_PARAM));
-	addParam(createParamCentered<Trimpot>(P(58, 103), module, Plexweave::ATT_DECAY_PARAM));
-	addParam(createParamCentered<Trimpot>(P(68, 103), module, Plexweave::ATT_COLOR_PARAM));
-
-	addInput(createInputCentered<PJ301MPort>(P(8, 112), module, Plexweave::MIX_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(18, 112), module, Plexweave::COUPLE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(28, 112), module, Plexweave::PLEXUS_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(38, 112), module, Plexweave::SIZE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(48, 112), module, Plexweave::DIFFUSE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(58, 112), module, Plexweave::DECAY_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(68, 112), module, Plexweave::COLOR_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(78, 112), module, Plexweave::WILD_CV_INPUT));
-
-	addInput(createInputCentered<PJ301MPort>(P(22, 122), module, Plexweave::SEND_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(58, 122), module, Plexweave::CV_OUTPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(9.5f, 118), module, Plexweave::SKEW_PARAM));
+	addParam(createParamCentered<VCVButton>(P(22, 118), module, Plexweave::SKEW_MODE_PARAM));
+	addChild(createLightCentered<SmallLight<YellowLight>>(P(29, 115.6f), module, Plexweave::SKEW_INVERSE_LIGHT));
+	addChild(createLightCentered<SmallLight<GreenLight>>(P(29, 120.4f), module, Plexweave::SKEW_TANDEM_LIGHT));
 
 	// 18 HP: the control layout is centred in a wider panel than the original 16 HP draft.
 	const float offset = mm2px(5.08f);

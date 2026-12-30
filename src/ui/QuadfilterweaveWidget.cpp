@@ -27,54 +27,55 @@ struct PanelLabels : Widget {
 
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, kAmber);
-		nvgFontSize(vg, mm2px(2.7f));
-		nvgText(vg, mm2px(5.f), mm2px(5.8f), "QUADFILTERWEAVE", NULL);
+		nvgFontSize(vg, mm2px(3.2f));
+		nvgText(vg, mm2px(5.f), mm2px(8.f), "QUADFILTERWEAVE", NULL);
 		nvgFillColor(vg, nvgRGB(0xe8, 0xc9, 0x7a));
 		nvgFontSize(vg, mm2px(1.55f));
-		nvgText(vg, mm2px(5.f), mm2px(8.8f), "FOUR-CORE STEREO FILTER", NULL);
+		nvgText(vg, mm2px(5.f), mm2px(11.4f), "FOUR-CORE STEREO FILTER", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.35f));
 		const char* outLabels[8] = {"LP L", "LP R", "BP L", "BP R", "HP L", "HP R", "PK L", "PK R"};
 		float outX[2] = {84.f, 94.f};
-		float outY[4] = {20.f, 34.f, 48.f, 62.f};
+		float outY[4] = {22.5f, 36.f, 49.5f, 63.f};
 		for (int r = 0; r < 4; ++r) {
 			for (int c = 0; c < 2; ++c) {
-				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
-				nvgText(vg, mm2px(outX[c]), mm2px(outY[r] - 4.8f), outLabels[r * 2 + c], NULL);
+				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgText(vg, mm2px(outX[c]), mm2px(outY[r] - 6.2f), outLabels[r * 2 + c], NULL);
 			}
 		}
 
-		const char* inLabels[8] = {"L", "R", "LVL", "F1", "F2", "RES", "SL", "SR"};
-		float inY[8] = {36.f, 46.f, 56.f, 66.f, 76.f, 86.f, 96.f, 106.f};
-		nvgFontSize(vg, mm2px(1.25f));
-		for (int i = 0; i < 8; ++i) {
-			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-			nvgText(vg, mm2px(14.5f), mm2px(inY[i]), inLabels[i], NULL);
-		}
+		auto text = [&](float x, float y, const char* t) {
+			nvgText(vg, mm2px(x), mm2px(y), t, NULL);
+		};
+		text(8.5f, 16.3f, "IN L");
+		text(19.f, 16.3f, "IN R");
+		text(8.5f, 55.9f, "ACC A");
+		text(19.f, 55.9f, "ACC B");
 
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, kInk);
-		nvgFontSize(vg, mm2px(1.5f));
-		nvgText(vg, mm2px(26.f), mm2px(41.f), "LEVEL", NULL);
-		nvgText(vg, mm2px(52.f), mm2px(35.8f), "FREQ", NULL);
-		nvgText(vg, mm2px(72.f), mm2px(41.f), "RES", NULL);
-		nvgText(vg, mm2px(32.f), mm2px(85.5f), "SPREAD L", NULL);
-		nvgText(vg, mm2px(72.f), mm2px(85.5f), "SPREAD R", NULL);
-		nvgText(vg, mm2px(91.f), mm2px(85.5f), "WILD", NULL);
+		nvgFontSize(vg, mm2px(1.7f));
+		text(40.f, 16.3f, "LEVEL");
+		text(37.5f, 50.8f, "FREQ");
+		text(14.f, 75.6f, "RES");
+		text(63.f, 75.6f, "WILD");
+		text(14.f, 95.6f, "SPREAD L");
+		text(63.f, 95.6f, "SPREAD R");
 
 		nvgFillColor(vg, kDim);
-		nvgFontSize(vg, mm2px(1.2f));
-		nvgText(vg, mm2px(44.f), mm2px(67.5f), "F1", NULL);
-		nvgText(vg, mm2px(76.f), mm2px(67.5f), "RES", NULL);
-		nvgText(vg, mm2px(20.f), mm2px(95.5f), "SL", NULL);
-		nvgText(vg, mm2px(80.f), mm2px(95.5f), "SR", NULL);
-		nvgText(vg, mm2px(91.f), mm2px(90.8f), "CV", NULL);
-
-		nvgFillColor(vg, kAmber);
-		nvgFontSize(vg, mm2px(1.35f));
-		nvgText(vg, mm2px(40.f), mm2px(118.f), "ACC A", NULL);
-		nvgText(vg, mm2px(64.f), mm2px(118.f), "ACC B", NULL);
+		nvgFontSize(vg, mm2px(1.4f));
+		text(51.5f, 16.3f, "CV");
+		text(53.5f, 55.9f, "AMOUNT");
+		text(62.8f, 55.9f, "CV 1");
+		text(72.8f, 55.9f, "CV 2");
+		text(26.5f, 76.f, "AMOUNT");
+		text(38.f, 76.f, "CV");
+		text(75.5f, 76.f, "CV");
+		text(26.5f, 96.f, "AMOUNT");
+		text(38.f, 96.f, "CV");
+		text(75.5f, 96.f, "AMOUNT");
+		text(87.f, 96.f, "CV");
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.15f));
@@ -187,37 +188,40 @@ QuadfilterweaveWidget::QuadfilterweaveWidget(Quadfilterweave* module) {
 	labels->setSize(box.size);
 	addChild(labels);
 
-	FilterDisplay* display = createWidget<FilterDisplay>(P(24.f, 10.f));
+	FilterDisplay* display = createWidget<FilterDisplay>(P(4.f, 29.6f));
 	display->module = module;
-	display->setSize(mm2px(Vec(54.f, 22.f)));
+	display->setSize(mm2px(Vec(73.4f, 18.f)));
 	addChild(display);
 
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 36.f), module, Quadfilterweave::IN_L_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 46.f), module, Quadfilterweave::IN_R_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 56.f), module, Quadfilterweave::LEVEL_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 66.f), module, Quadfilterweave::FREQ1_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 76.f), module, Quadfilterweave::FREQ2_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 86.f), module, Quadfilterweave::Q_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 96.f), module, Quadfilterweave::SPREAD_L_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(9.f, 106.f), module, Quadfilterweave::SPREAD_R_CV_INPUT));
+	// In and Level across the top, in line with the first pair of outputs.
+	addInput(createInputCentered<PJ301MPort>(P(8.5f, 22.5f), module, Quadfilterweave::IN_L_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(19.f, 22.5f), module, Quadfilterweave::IN_R_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(40.f, 22.5f), module, Quadfilterweave::LEVEL_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(51.5f, 22.5f), module, Quadfilterweave::LEVEL_CV_INPUT));
 
-	addInput(createInputCentered<PJ301MPort>(P(40.f, 112.f), module, Quadfilterweave::ACCENT_A_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(64.f, 112.f), module, Quadfilterweave::ACCENT_B_INPUT));
+	// Every knob with its CV amount and CV input beside it.
+	addInput(createInputCentered<PJ301MPort>(P(8.5f, 62.f), module, Quadfilterweave::ACCENT_A_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(19.f, 62.f), module, Quadfilterweave::ACCENT_B_INPUT));
+	addParam(createParamCentered<RoundHugeBlackKnob>(P(37.5f, 62.f), module, Quadfilterweave::FREQ_PARAM));
+	addParam(createParamCentered<Trimpot>(P(53.5f, 62.f), module, Quadfilterweave::FREQ1_ATT_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(62.8f, 62.f), module, Quadfilterweave::FREQ1_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(72.8f, 62.f), module, Quadfilterweave::FREQ2_CV_INPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(26.f, 48.f), module, Quadfilterweave::LEVEL_PARAM));
-	addParam(createParamCentered<RoundHugeBlackKnob>(P(52.f, 48.f), module, Quadfilterweave::FREQ_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 48.f), module, Quadfilterweave::Q_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(32.f, 78.f), module, Quadfilterweave::SPREAD_L_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(72.f, 78.f), module, Quadfilterweave::SPREAD_R_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(91.f, 78.f), module, Quadfilterweave::WILD_PARAM));
-	addInput(createInputCentered<PJ301MPort>(P(91.f, 96.5f), module, Quadfilterweave::WILD_CV_INPUT));
-	addParam(createParamCentered<Trimpot>(P(44.f, 64.f), module, Quadfilterweave::FREQ1_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(76.f, 64.f), module, Quadfilterweave::Q_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(20.f, 92.f), module, Quadfilterweave::SPREAD_L_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(80.f, 92.f), module, Quadfilterweave::SPREAD_R_ATT_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(14.f, 82.5f), module, Quadfilterweave::Q_PARAM));
+	addParam(createParamCentered<Trimpot>(P(26.5f, 82.5f), module, Quadfilterweave::Q_ATT_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(38.f, 82.5f), module, Quadfilterweave::Q_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(63.f, 82.5f), module, Quadfilterweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(75.5f, 82.5f), module, Quadfilterweave::WILD_CV_INPUT));
+
+	addParam(createParamCentered<RoundBlackKnob>(P(14.f, 102.5f), module, Quadfilterweave::SPREAD_L_PARAM));
+	addParam(createParamCentered<Trimpot>(P(26.5f, 102.5f), module, Quadfilterweave::SPREAD_L_ATT_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(38.f, 102.5f), module, Quadfilterweave::SPREAD_L_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(63.f, 102.5f), module, Quadfilterweave::SPREAD_R_PARAM));
+	addParam(createParamCentered<Trimpot>(P(75.5f, 102.5f), module, Quadfilterweave::SPREAD_R_ATT_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(87.f, 102.5f), module, Quadfilterweave::SPREAD_R_CV_INPUT));
 
 	const float outX[2] = {84.f, 94.f};
-	const float outY[4] = {20.f, 34.f, 48.f, 62.f};
+	const float outY[4] = {22.5f, 36.f, 49.5f, 63.f};
 	addOutput(createOutputCentered<PJ301MPort>(P(outX[0], outY[0]), module, Quadfilterweave::LP_L_OUTPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(outX[1], outY[0]), module, Quadfilterweave::LP_R_OUTPUT));
 	addOutput(createOutputCentered<PJ301MPort>(P(outX[0], outY[1]), module, Quadfilterweave::BP_L_OUTPUT));

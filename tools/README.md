@@ -30,25 +30,6 @@ Useful options:
 - `--organize-end 1` — ramp Organize for splice-transition tests
 - `--live-hz 440 --live-level 0.35` — add a live input for SOS tests
 
-## Spectraweave
-
-```bash
-make -C tools render_spectraweave
-tools/render_spectraweave out.wav 1 220 0.5 0.5 1 0 3 440
-```
-
-Arguments: output WAV, mode (0 Live, 1 Array, 2 Noise, 3 Chaos), output frequency
-(Hz), Slide, Focus, Partials, FM index, seconds, input frequency for Live. The
-output is stereo: Odd in the left channel, Even in the right. The renderer uses
-the same engine as the plugin, including the default array.
-
-For a Live-mode vocoder check, set the Slide argument to
-`log2(inputHz / 16.351597) / 9` so the analysis fundamental matches the input:
-
-```bash
-tools/render_spectraweave live.wav 0 220 0.5278 0.2 1 0 3 440
-```
-
 ## Quadfilterweave
 
 ```bash

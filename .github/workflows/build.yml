@@ -3,32 +3,81 @@ name: build
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RACK_SDK_VERSION: 2.6.6
 
 jobs:
   build:
+    name: ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
-            sdk: mac-arm64
-          - os: ubuntu-latest
-            sdk: lin-x64
+          - arch: win-x64
+            os: windows-latest
+            shell: msys2 {0}
+          - arch: lin-x64
+            os: ubuntu-latest
+            shell: bash
+          - arch: mac-arm64
+            os: macos-15
+            shell: bash
+          - arch: mac-x64
+            os: macos-15-intel
+            shell: bash
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install jq zstd
-      - name: Install dependencies (Linux)
+      - uses: actions/checkout@v6
+
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            make
+            tar
+            unzip
+            zstd
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-jq
+
+      - name: Install tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y jq zstd
-      - name: Download Rack SDK
+
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
         run: |
-          curl -L --fail -o rack-sdk.zip "https://vcvrack.com/downloads/Rack-SDK-2.6.6-${{ matrix.sdk }}.zip"
+          for tool in jq zstd; do
+            command -v "$tool" || brew install "$tool"
+          done
+
+      - name: Download the Rack SDK
+        run: |
+          curl -L --fail --retry 3 -o rack-sdk.zip "https://vcvrack.com/downloads/Rack-SDK-${RACK_SDK_VERSION}-${{ matrix.arch }}.zip"
           unzip -q rack-sdk.zip
-          echo "RACK_DIR=$PWD/Rack-SDK" >> "$GITHUB_ENV"
-      - name: Build plugin
-        run: make -j2
-      - name: Run DSP tests
-        run: make test
+
+      - name: Build the plugin
+        run: make -j2 dist RACK_DIR="$PWD/Rack-SDK"
+
+      - name: Run the DSP tests
+        run: make -C tests test
+
+      - name: Check the package name
+        run: ls dist/*-${{ matrix.arch }}.vcvplugin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tapefield-${{ matrix.arch }}
+          path: dist/*.vcvplugin
+          if-no-files-found: error

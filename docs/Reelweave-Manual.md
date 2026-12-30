@@ -4,11 +4,11 @@ Reelweave is a stereo tape and microsound instrument. It records into a 2.9-minu
 
 ## Panel
 
-- **Top:** the display, with the reel, splice markers, playhead and gene window.
-- **Left column:** Gene, Slide and Organize, with their CV inputs and amount knobs beside them.
-- **Centre:** Vari-Speed with its amount knob and CV input, the REC, SPLICE and SHIFT buttons, then Clock and Play.
-- **Right column:** Morph, S.O.S. and Wild with their CV inputs.
-- **Bottom row:** audio in and out, the Rec/Splice/Shift gate inputs, CV Out and EOSG.
+- **Top row:** audio in, S.O.S. with its CV input, and audio out.
+- **Below it:** the display, with the reel, splice markers, playhead and gene window.
+- **Left column:** Gene, Slide and Organize, with their amount knobs and CV inputs beside them.
+- **Centre:** Vari-Speed with its amount knob and CV input, the REC, SPLICE and SHIFT buttons with their gate inputs under them, then Clock and Play.
+- **Right column:** Morph and Wild with their CV inputs, then CV Out and EOSG.
 
 ## Controls
 
@@ -31,7 +31,7 @@ Sets the length of the playback window, measured in time rather than samples.
 
 ### Slide
 
-Sets where in the splice the gene starts, and where playback restarts after a Play edge. Moving Slide scrubs through the splice. Slide CV is 0–8 V with a bipolar amount knob.
+Sets where in the splice the gene starts, and where playback restarts after a Play edge. Moving Slide while a whole splice loops scrubs through it in short crossfaded hops, at the same pitch. Slide CV is 0–8 V with a bipolar amount knob.
 
 ### Vari-Speed
 
@@ -41,6 +41,7 @@ Playback speed and direction. It changes pitch only; recording always runs at no
 - About 2:30: unity forward (the default). About 9:30: unity reverse.
 - Between the centre and unity: slower, down to about 26 semitones below unity next to the stop.
 - Beyond unity: faster, up to an octave above at either end, so full counterclockwise is fast reverse.
+- To set an exact speed, right-click the knob and type it: `1` is normal speed, `-1` normal speed backwards, `0.5` half speed, `-12 st` an octave down and `stop` a stopped tape.
 - Vari-Speed CV is ±4 V for the full sweep, with a bipolar amount knob. The **Options** menu offers a 1 V/oct CV response and a forward-only taper.
 
 ### Morph
@@ -59,7 +60,7 @@ Morph CV is 0–5 V. The chord ratios default to 2, 3 and 4 (octave, octave and 
 
 ### Organize
 
-Chooses the next splice. The splices are spread evenly across the knob and the 0–5 V CV. By default the change happens at the end of the current gene; the **Options** menu can make it immediate. Organize always takes priority over SHIFT.
+Chooses the next splice. The splices are spread evenly across the knob and the 0–5 V CV. The bipolar amount knob beside the CV input starts at 100 %; turn it down to keep a sequence within a few splices of the knob, or left of centre to turn it upside down. By default the change happens at the end of the current gene; the **Options** menu can make it immediate. Organize always takes priority over SHIFT.
 
 ### Wild
 
@@ -133,7 +134,7 @@ Reelweave reads and writes 48 kHz, 32-bit float stereo WAV files. Splice markers
 
 - **Reel** — load, save as WAV, clear, embed in patch, reel folder, reel bank.
 - **Input gain** — Low (−3 dB), Modular (0 dB, default), Medium (+6 dB), High (+12 dB).
-- **Seam crossfade** — 1, 2, 4 (default), 8 or 16 ms at loop and splice boundaries.
+- **Seam crossfade** — 1, 2, 4 (default), 8 or 16 ms. Used at loop and splice boundaries and whenever playback jumps: a Play trigger, a new splice, Slide, or a gene making room for another. Shorter keeps attacks sharper, longer is smoother.
 - **Options** (each also readable from `options.txt` by its code):
 
 | Option | Code | Choices |

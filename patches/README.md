@@ -64,19 +64,6 @@ Suggested starting points:
 
 `Mimeoweave-Playground.vcv` feeds a VCO through Mimeoweave, modulates Rate CV with an LFO, and monitors the stereo outputs on Audio 2 and a Scope. Start with Zone 3–4, Repeats around 10:00, Smear low and Color at 3:00.
 
-## Spectraweave
-
-`Spectraweave-Playground.vcv` runs both sides in Array mode with Follow on. Two LFOs move Side A's Slide and Focus, and one clocks the array. Side A's Odd/Even outputs go to Audio 2; both sides' harmonic outputs are on the Scope. Start with Partials at 1 and Focus at noon, then sweep Slide and try the array slots.
-
-Things to try:
-
-- Switch Side A to Live mode, patch a source into In A, then hold **Shift A** and press **Mode A** to capture a new array.
-- Hold **Shift A** and tap **Shift B** to change Side A's array slot.
-- Press **Follow** again for Sync, or turn it off and tune Side B independently.
-- Turn Partials down and patch an envelope into Partials CV for a timbral gate.
-- Switch a side to Noise or Chaos and try low frequency (Shift + Mode).
-- Hold **Shift** for two seconds in Array mode to use Focus as a fine position.
-
 ## Quadfilterweave
 
 `Quadfilterweave-Playground.vcv` feeds a VCO into the left input and takes both LP outputs to Audio 2 and the Scope. A slow LFO moves Freq 1; another LFO gates the Level VCA and moves Spread L (with Spread R following it, scaled by its own CV amount). The mono source becomes stereo because Spread L and Spread R are set differently.
@@ -134,3 +121,26 @@ Modulation:
 - Wobbleweave **Clock** → Reelweave Clock
 
 Reelweave starts empty. Press **REC** to capture the Elements phrase, then adjust SOS, Gene, Vari-Speed, and Morph. Plexweave and Mimeoweave are immediately active.
+
+## Example patches
+
+Six finished, self-playing patches. Open one, check the **Audio 2** device, and it starts on its own. Each has a Notes module with a list of controls to try. They need a version of Tapefield with the **Wild** knob.
+
+| Patch | Tapefield modules | Voice | BPM | Idea | What Wild does |
+|---|---|---|---|---|---|
+| `Skipping-Stones.vcv` | Mimeoweave | Elements | 104 | Coin-tossed plucks with synced echoes that flip, change Zone and hold for the length of a ramp | A slow ramp pushes the echoes off the beat and lets them find it again |
+| `Trapdoor-Room.vcv` | Plexweave, Wobbleweave | Elements (string model) | 84 | About one hit in three opens Send, and each one gets a new random room | The voltage that picks the room also sets how much it moves; the ratchets stumble |
+| `Torn-Tape.vcv` | Reelweave, Wobbleweave, Plexweave | Elements | 96 | A 16-splice reel is included. Wobbleweave's Spread goes from tape in order to tape in shreds | Beats start late in their splice, further and further as a ramp rises |
+| `Marble-Run.vcv` | Jumbleweave, Quadfilterweave, Plexweave, Wobbleweave | Elements and pinged filters | 124 | Six trigger lanes swap drums every two bars | Fills scramble the lanes, which then fall home |
+| `Whole-Loom.vcv` | All six | Elements | 108 | Jumbleweave deals the notes out to three effects | One slow ramp pushes four modules at once, so the patch frays and mends |
+| `Nobody-Driving.vcv` | All but Jumbleweave | Elements | none | No master clock: an uneven tick, the tape and the echoes push each other. The same 16-splice reel is included | Everything; it takes a different path each time it is opened |
+
+The first five share one method:
+
+- **Clocked** and **ClockDivider** make the timing, **Branches** tosses the coins, and **Links** splits and merges gates and CV.
+- **GridSeq** supplies the notes. Triggers move it right or down, so the order keeps changing.
+- **Rampage** does most of the modulation: triggered ramps for plucks, holds and dives, cycling ramps for slow drift.
+
+Cable colours: amber = clock, orange = gate, purple = pitch, green = ramp, teal = random, red and blue = audio left and right.
+
+Besides Tapefield they need these plugins, which `AllNew-PhysicalModel-Test` also uses: Fundamental, Audible Instruments, Befaco, Impromptu Modular, Count Modula and JW-Modules.

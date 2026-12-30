@@ -1,0 +1,1514 @@
+{
+ "version": "2.6.4",
+ "zoom": 0.6,
+ "gridOffset": [
+  0.0,
+  0.0
+ ],
+ "modules": [
+  {
+   "id": 1,
+   "plugin": "Tapefield",
+   "model": "Wobbleweave",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.62,
+     "id": 0
+    },
+    {
+     "value": 0.38,
+     "id": 1
+    },
+    {
+     "value": 0.545,
+     "id": 2
+    },
+    {
+     "value": 0.01,
+     "id": 3
+    },
+    {
+     "value": 0.0,
+     "id": 4
+    },
+    {
+     "value": 1.0,
+     "id": 5
+    }
+   ],
+   "rightModuleId": 2,
+   "data": {
+    "version": 2,
+    "detector": 0,
+    "sampleSource": 0,
+    "burstRule": 0,
+    "stepped": 5.0,
+    "smooth": 5.0,
+    "loop": 5.0
+   },
+   "pos": [
+    0,
+    0
+   ]
+  },
+  {
+   "id": 2,
+   "plugin": "AudibleInstruments",
+   "model": "Links",
+   "version": "2.0.0",
+   "params": [],
+   "leftModuleId": 1,
+   "rightModuleId": 3,
+   "pos": [
+    12,
+    0
+   ]
+  },
+  {
+   "id": 3,
+   "plugin": "AudibleInstruments",
+   "model": "Branches",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.3,
+     "id": 0
+    },
+    {
+     "value": 0.16,
+     "id": 1
+    },
+    {
+     "value": 0.0,
+     "id": 2
+    },
+    {
+     "value": 0.0,
+     "id": 3
+    }
+   ],
+   "leftModuleId": 2,
+   "rightModuleId": 4,
+   "data": {
+    "modes": [
+     false,
+     false
+    ]
+   },
+   "pos": [
+    16,
+    0
+   ]
+  },
+  {
+   "id": 4,
+   "plugin": "AudibleInstruments",
+   "model": "Branches",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.62,
+     "id": 0
+    },
+    {
+     "value": 0.5,
+     "id": 1
+    },
+    {
+     "value": 0.0,
+     "id": 2
+    },
+    {
+     "value": 0.0,
+     "id": 3
+    }
+   ],
+   "leftModuleId": 3,
+   "rightModuleId": 5,
+   "data": {
+    "modes": [
+     false,
+     false
+    ]
+   },
+   "pos": [
+    22,
+    0
+   ]
+  },
+  {
+   "id": 5,
+   "plugin": "JW-Modules",
+   "model": "GridSeq",
+   "version": "2.0.45",
+   "params": [
+    {
+     "value": 0.0,
+     "id": 0
+    },
+    {
+     "value": 0.0,
+     "id": 1
+    },
+    {
+     "value": 0.0,
+     "id": 2
+    },
+    {
+     "value": 0.0,
+     "id": 3
+    },
+    {
+     "value": 3.33333,
+     "id": 4
+    },
+    {
+     "value": 1.94444,
+     "id": 5
+    },
+    {
+     "value": 0.27778,
+     "id": 6
+    },
+    {
+     "value": 4.16667,
+     "id": 7
+    },
+    {
+     "value": 0.83333,
+     "id": 8
+    },
+    {
+     "value": 6.66667,
+     "id": 9
+    },
+    {
+     "value": 2.77778,
+     "id": 10
+    },
+    {
+     "value": 0.0,
+     "id": 11
+    },
+    {
+     "value": 5.27778,
+     "id": 12
+    },
+    {
+     "value": 2.22222,
+     "id": 13
+    },
+    {
+     "value": 3.61111,
+     "id": 14
+    },
+    {
+     "value": 1.38889,
+     "id": 15
+    },
+    {
+     "value": 5.55556,
+     "id": 16
+    },
+    {
+     "value": 3.33333,
+     "id": 17
+    },
+    {
+     "value": 0.0,
+     "id": 18
+    },
+    {
+     "value": 0.0,
+     "id": 19
+    },
+    {
+     "value": 0.0,
+     "id": 20
+    },
+    {
+     "value": 0.0,
+     "id": 21
+    },
+    {
+     "value": 0.0,
+     "id": 22
+    },
+    {
+     "value": 0.0,
+     "id": 23
+    },
+    {
+     "value": 0.0,
+     "id": 24
+    },
+    {
+     "value": 0.0,
+     "id": 25
+    },
+    {
+     "value": 0.0,
+     "id": 26
+    },
+    {
+     "value": 0.0,
+     "id": 27
+    },
+    {
+     "value": 0.0,
+     "id": 28
+    },
+    {
+     "value": 0.0,
+     "id": 29
+    },
+    {
+     "value": 0.0,
+     "id": 30
+    },
+    {
+     "value": 0.0,
+     "id": 31
+    },
+    {
+     "value": 0.0,
+     "id": 32
+    },
+    {
+     "value": 0.0,
+     "id": 33
+    },
+    {
+     "value": 0.0,
+     "id": 34
+    },
+    {
+     "value": 0.0,
+     "id": 35
+    },
+    {
+     "value": 0.0,
+     "id": 36
+    },
+    {
+     "value": 15.0,
+     "id": 37
+    },
+    {
+     "value": 0.0,
+     "id": 38
+    },
+    {
+     "value": 0.0,
+     "id": 39
+    },
+    {
+     "value": 0.0,
+     "id": 40
+    },
+    {
+     "value": 0.0,
+     "id": 41
+    },
+    {
+     "value": 0.0,
+     "id": 42
+    },
+    {
+     "value": 0.0,
+     "id": 43
+    },
+    {
+     "value": 0.0,
+     "id": 44
+    },
+    {
+     "value": 3.0,
+     "id": 45
+    },
+    {
+     "value": -1.0,
+     "id": 46
+    },
+    {
+     "value": 1.0,
+     "id": 47
+    },
+    {
+     "value": 1.0,
+     "id": 48
+    },
+    {
+     "value": 1.0,
+     "id": 49
+    },
+    {
+     "value": 1.0,
+     "id": 50
+    },
+    {
+     "value": 1.0,
+     "id": 51
+    },
+    {
+     "value": 1.0,
+     "id": 52
+    },
+    {
+     "value": 1.0,
+     "id": 53
+    },
+    {
+     "value": 1.0,
+     "id": 54
+    },
+    {
+     "value": 1.0,
+     "id": 55
+    },
+    {
+     "value": 1.0,
+     "id": 56
+    },
+    {
+     "value": 1.0,
+     "id": 57
+    },
+    {
+     "value": 1.0,
+     "id": 58
+    },
+    {
+     "value": 1.0,
+     "id": 59
+    },
+    {
+     "value": 1.0,
+     "id": 60
+    },
+    {
+     "value": 1.0,
+     "id": 61
+    },
+    {
+     "value": 1.0,
+     "id": 62
+    },
+    {
+     "value": 0.0,
+     "id": 63
+    }
+   ],
+   "leftModuleId": 4,
+   "rightModuleId": 6,
+   "data": {
+    "running": true,
+    "ignoreGateOnPitchOut": false,
+    "gates": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "gateMode": 0,
+    "gatePulseLenSec": 0.005,
+    "patternMode": 2
+   },
+   "pos": [
+    28,
+    0
+   ]
+  },
+  {
+   "id": 6,
+   "plugin": "Fundamental",
+   "model": "8vert",
+   "version": "2.6.4",
+   "params": [
+    {
+     "value": 0.5,
+     "id": 0
+    },
+    {
+     "value": 0.55,
+     "id": 1
+    },
+    {
+     "value": 0.3,
+     "id": 2
+    },
+    {
+     "value": 0.35,
+     "id": 3
+    },
+    {
+     "value": 0.0,
+     "id": 4
+    },
+    {
+     "value": 0.0,
+     "id": 5
+    },
+    {
+     "value": 0.0,
+     "id": 6
+    },
+    {
+     "value": 0.0,
+     "id": 7
+    }
+   ],
+   "leftModuleId": 5,
+   "pos": [
+    48,
+    0
+   ]
+  },
+  {
+   "id": 7,
+   "plugin": "Befaco",
+   "model": "Rampage",
+   "version": "2.11.0",
+   "params": [
+    {
+     "value": 0.0,
+     "id": 0
+    },
+    {
+     "value": 2.0,
+     "id": 1
+    },
+    {
+     "value": 0.4,
+     "id": 2
+    },
+    {
+     "value": 0.0,
+     "id": 3
+    },
+    {
+     "value": 0.0,
+     "id": 4
+    },
+    {
+     "value": 0.0,
+     "id": 5
+    },
+    {
+     "value": 0.18,
+     "id": 6
+    },
+    {
+     "value": 0.3,
+     "id": 7
+    },
+    {
+     "value": 0.62,
+     "id": 8
+    },
+    {
+     "value": 0.45,
+     "id": 9
+    },
+    {
+     "value": 0.0,
+     "id": 10
+    },
+    {
+     "value": 0.0,
+     "id": 11
+    },
+    {
+     "value": 0.5,
+     "id": 12
+    }
+   ],
+   "rightModuleId": 8,
+   "pos": [
+    0,
+    1
+   ]
+  },
+  {
+   "id": 8,
+   "plugin": "AudibleInstruments",
+   "model": "Elements",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.5,
+     "id": 0
+    },
+    {
+     "value": 0.0,
+     "id": 1
+    },
+    {
+     "value": 0.0,
+     "id": 2
+    },
+    {
+     "value": 0.85,
+     "id": 3
+    },
+    {
+     "value": -9.0,
+     "id": 4
+    },
+    {
+     "value": 0.0,
+     "id": 5
+    },
+    {
+     "value": 0.0,
+     "id": 6
+    },
+    {
+     "value": 0.5,
+     "id": 7
+    },
+    {
+     "value": 0.62,
+     "id": 8
+    },
+    {
+     "value": 0.3,
+     "id": 9
+    },
+    {
+     "value": 0.6,
+     "id": 10
+    },
+    {
+     "value": 0.5,
+     "id": 11
+    },
+    {
+     "value": 0.5,
+     "id": 12
+    },
+    {
+     "value": 0.4,
+     "id": 13
+    },
+    {
+     "value": 0.44,
+     "id": 14
+    },
+    {
+     "value": 0.5,
+     "id": 15
+    },
+    {
+     "value": 0.0,
+     "id": 16
+    },
+    {
+     "value": 0.0,
+     "id": 17
+    },
+    {
+     "value": 0.0,
+     "id": 18
+    },
+    {
+     "value": 0.0,
+     "id": 19
+    },
+    {
+     "value": 0.0,
+     "id": 20
+    },
+    {
+     "value": 0.0,
+     "id": 21
+    },
+    {
+     "value": 0.0,
+     "id": 22
+    },
+    {
+     "value": 0.5,
+     "id": 23
+    },
+    {
+     "value": 0.5,
+     "id": 24
+    },
+    {
+     "value": 0.0,
+     "id": 25
+    },
+    {
+     "value": 0.0,
+     "id": 26
+    },
+    {
+     "value": 0.0,
+     "id": 27
+    }
+   ],
+   "leftModuleId": 7,
+   "data": {
+    "model": 0
+   },
+   "pos": [
+    18,
+    1
+   ]
+  },
+  {
+   "id": 11,
+   "plugin": "Tapefield",
+   "model": "Reelweave",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 1.0,
+     "id": 0
+    },
+    {
+     "value": 0.3,
+     "id": 1
+    },
+    {
+     "value": 0.7510040402,
+     "id": 2
+    },
+    {
+     "value": 0.17,
+     "id": 3
+    },
+    {
+     "value": 0.0,
+     "id": 4
+    },
+    {
+     "value": 0.0,
+     "id": 5
+    },
+    {
+     "value": -0.25,
+     "id": 6
+    },
+    {
+     "value": 0.1,
+     "id": 7
+    },
+    {
+     "value": 0.0,
+     "id": 8
+    },
+    {
+     "value": 0.0,
+     "id": 9
+    },
+    {
+     "value": 0.0,
+     "id": 10
+    },
+    {
+     "value": 0.0,
+     "id": 11
+    },
+    {
+     "value": 0.5,
+     "id": 12
+    }
+   ],
+   "rightModuleId": 12,
+   "data": {
+    "schema": 2,
+    "length": 480000,
+    "sampleRate": 48000,
+    "selected": 0,
+    "markers": [
+     30000,
+     60000,
+     90000,
+     120000,
+     150000,
+     180000,
+     210000,
+     240000,
+     270000,
+     300000,
+     330000,
+     360000,
+     390000,
+     420000,
+     450000
+    ],
+    "embedAudio": true,
+    "inputOnly": false,
+    "inputGainStep": 1,
+    "seamMs": 4,
+    "reelPath": "",
+    "folderPath": "",
+    "activeReelSlot": 0,
+    "reelBank": [],
+    "options": {
+     "vsop": 0,
+     "inop": 0,
+     "pmin": 0,
+     "omod": 1,
+     "gnsm": 0,
+     "rsop": 0,
+     "pmod": 1,
+     "ckop": 0,
+     "cvop": 0,
+     "mcr1": 2.0,
+     "mcr2": 3.0,
+     "mcr3": 4.0,
+     "splitStaysLeft": false
+    }
+   },
+   "pos": [
+    0,
+    2
+   ]
+  },
+  {
+   "id": 12,
+   "plugin": "Tapefield",
+   "model": "Quadfilterweave",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.72,
+     "id": 0
+    },
+    {
+     "value": 0.5,
+     "id": 1
+    },
+    {
+     "value": 0.62,
+     "id": 2
+    },
+    {
+     "value": 0.4,
+     "id": 3
+    },
+    {
+     "value": 0.55,
+     "id": 4
+    },
+    {
+     "value": 0.0,
+     "id": 5
+    },
+    {
+     "value": 0.0,
+     "id": 6
+    },
+    {
+     "value": 0.0,
+     "id": 7
+    },
+    {
+     "value": 0.0,
+     "id": 8
+    },
+    {
+     "value": 0.8,
+     "id": 9
+    }
+   ],
+   "leftModuleId": 11,
+   "rightModuleId": 13,
+   "data": {
+    "version": 2,
+    "accentModel": 0,
+    "oversample": 2
+   },
+   "pos": [
+    24,
+    2
+   ]
+  },
+  {
+   "id": 13,
+   "plugin": "Tapefield",
+   "model": "Mimeoweave",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.48,
+     "id": 0
+    },
+    {
+     "value": 0.48,
+     "id": 1
+    },
+    {
+     "value": 0.2,
+     "id": 2
+    },
+    {
+     "value": 0.44,
+     "id": 3
+    },
+    {
+     "value": 0.64,
+     "id": 4
+    },
+    {
+     "value": 0.45,
+     "id": 5
+    },
+    {
+     "value": 0.0,
+     "id": 6
+    },
+    {
+     "value": 0.0,
+     "id": 7
+    },
+    {
+     "value": 0.0,
+     "id": 8
+    },
+    {
+     "value": 0.0,
+     "id": 9
+    },
+    {
+     "value": 0.0,
+     "id": 10
+    },
+    {
+     "value": 0.0,
+     "id": 11
+    },
+    {
+     "value": 0.6,
+     "id": 12
+    }
+   ],
+   "leftModuleId": 12,
+   "rightModuleId": 14,
+   "data": {
+    "inputGainStep": 2,
+    "hold": false,
+    "flip": false,
+    "skew": false,
+    "pingPong": false,
+    "swap": false,
+    "version": 2,
+    "skewBase": 0.5,
+    "skewOffset": 0.0,
+    "skewOffL": 0.0,
+    "skewOffR": 0.0,
+    "zone1Exponential": false,
+    "noiseFloor": 0,
+    "crossfadeMs": 20.0
+   },
+   "pos": [
+    44,
+    2
+   ]
+  },
+  {
+   "id": 14,
+   "plugin": "Tapefield",
+   "model": "Plexweave",
+   "version": "2.0.0",
+   "params": [
+    {
+     "value": 0.8,
+     "id": 0
+    },
+    {
+     "value": 0.46,
+     "id": 1
+    },
+    {
+     "value": 0.6,
+     "id": 2
+    },
+    {
+     "value": 0.45,
+     "id": 3
+    },
+    {
+     "value": 0.5,
+     "id": 4
+    },
+    {
+     "value": 0.15,
+     "id": 5
+    },
+    {
+     "value": 0.5,
+     "id": 6
+    },
+    {
+     "value": 0.6,
+     "id": 7
+    },
+    {
+     "value": 0.25,
+     "id": 8
+    },
+    {
+     "value": 0.0,
+     "id": 9
+    },
+    {
+     "value": 0.0,
+     "id": 10
+    },
+    {
+     "value": 0.0,
+     "id": 11
+    },
+    {
+     "value": 0.0,
+     "id": 12
+    },
+    {
+     "value": 0.0,
+     "id": 13
+    },
+    {
+     "value": 0.0,
+     "id": 14
+    },
+    {
+     "value": 0.0,
+     "id": 15
+    },
+    {
+     "value": 0.0,
+     "id": 16
+    },
+    {
+     "value": 0.8,
+     "id": 17
+    }
+   ],
+   "leftModuleId": 13,
+   "rightModuleId": 15,
+   "data": {
+    "version": 2,
+    "skewMode": 0,
+    "echoAtClockwise": true,
+    "decayLaw": 0,
+    "cvOutSource": 0
+   },
+   "pos": [
+    62,
+    2
+   ]
+  },
+  {
+   "id": 15,
+   "plugin": "Befaco",
+   "model": "STMix",
+   "version": "2.11.0",
+   "params": [
+    {
+     "value": 0.774,
+     "id": 0
+    },
+    {
+     "value": 0.756,
+     "id": 1
+    },
+    {
+     "value": 0.8280000000000001,
+     "id": 2
+    },
+    {
+     "value": 0.7200000000000001,
+     "id": 3
+    }
+   ],
+   "leftModuleId": 14,
+   "rightModuleId": 16,
+   "pos": [
+    80,
+    2
+   ]
+  },
+  {
+   "id": 16,
+   "plugin": "Core",
+   "model": "AudioInterface2",
+   "version": "2.6.4",
+   "params": [
+    {
+     "value": 1.0,
+     "id": 0
+    }
+   ],
+   "leftModuleId": 15,
+   "rightModuleId": 17,
+   "data": {
+    "audio": {
+     "driver": 5,
+     "deviceName": "External Headphones",
+     "sampleRate": 48000.0,
+     "blockSize": 256,
+     "inputOffset": 0,
+     "outputOffset": 0
+    },
+    "dcFilter": true
+   },
+   "pos": [
+    86,
+    2
+   ]
+  },
+  {
+   "id": 17,
+   "plugin": "Core",
+   "model": "Notes",
+   "version": "2.6.4",
+   "params": [],
+   "leftModuleId": 16,
+   "data": {
+    "text": "NOBODY DRIVING\nNo master clock. Wobbleweave's\nuneven tick, the tape's gene ends\nand the echo's own repeats all push\neach other, and the room's level\nsets the speed.\n\nIt takes a different path every\ntime you open it.\n\nPLAY WITH\n- Any Wild knob. All at 0 it still\n  runs, but tidily\n- Wobbleweave Speed and Wild\n- Branches 2 top: how many ticks\n  become notes\n- Branches 1 bottom: how often an\n  echo answers back\n- Mimeoweave Zone, Rate, Repeats\n- Quadfilterweave Resonance\n- Reelweave Gene and Vari-Speed\n- Leave it alone for ten minutes\n"
+   },
+   "pos": [
+    91,
+    2
+   ]
+  },
+  {
+   "id": 10,
+   "plugin": "Fundamental",
+   "model": "VCA",
+   "version": "2.6.4",
+   "params": [
+    {
+     "value": 0.8,
+     "id": 0
+    },
+    {
+     "value": 0.8,
+     "id": 1
+    }
+   ],
+   "pos": [
+    52,
+    1
+   ]
+  }
+ ],
+ "cables": [
+  {
+   "id": 1,
+   "outputModuleId": 1,
+   "outputId": 7,
+   "inputModuleId": 2,
+   "inputId": 0,
+   "color": "#ffb437",
+   "inputPlugOrder": 2,
+   "outputPlugOrder": 1
+  },
+  {
+   "id": 2,
+   "outputModuleId": 2,
+   "outputId": 0,
+   "inputModuleId": 4,
+   "inputId": 0,
+   "color": "#ffb437",
+   "inputPlugOrder": 4,
+   "outputPlugOrder": 3
+  },
+  {
+   "id": 3,
+   "outputModuleId": 4,
+   "outputId": 2,
+   "inputModuleId": 5,
+   "inputId": 3,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 6,
+   "outputPlugOrder": 5
+  },
+  {
+   "id": 4,
+   "outputModuleId": 1,
+   "outputId": 6,
+   "inputModuleId": 2,
+   "inputId": 1,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 8,
+   "outputPlugOrder": 7
+  },
+  {
+   "id": 5,
+   "outputModuleId": 2,
+   "outputId": 3,
+   "inputModuleId": 3,
+   "inputId": 0,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 10,
+   "outputPlugOrder": 9
+  },
+  {
+   "id": 6,
+   "outputModuleId": 2,
+   "outputId": 4,
+   "inputModuleId": 11,
+   "inputId": 9,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 12,
+   "outputPlugOrder": 11
+  },
+  {
+   "id": 7,
+   "outputModuleId": 3,
+   "outputId": 2,
+   "inputModuleId": 5,
+   "inputId": 5,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 14,
+   "outputPlugOrder": 13
+  },
+  {
+   "id": 8,
+   "outputModuleId": 5,
+   "outputId": 1,
+   "inputModuleId": 8,
+   "inputId": 0,
+   "color": "#8b4ade",
+   "inputPlugOrder": 16,
+   "outputPlugOrder": 15
+  },
+  {
+   "id": 9,
+   "outputModuleId": 5,
+   "outputId": 0,
+   "inputModuleId": 8,
+   "inputId": 2,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 18,
+   "outputPlugOrder": 17
+  },
+  {
+   "id": 11,
+   "outputModuleId": 13,
+   "outputId": 2,
+   "inputModuleId": 3,
+   "inputId": 1,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 22,
+   "outputPlugOrder": 21
+  },
+  {
+   "id": 12,
+   "outputModuleId": 3,
+   "outputId": 3,
+   "inputModuleId": 7,
+   "inputId": 2,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 24,
+   "outputPlugOrder": 23
+  },
+  {
+   "id": 13,
+   "outputModuleId": 3,
+   "outputId": 1,
+   "inputModuleId": 12,
+   "inputId": 9,
+   "color": "#ff7a2f",
+   "inputPlugOrder": 26,
+   "outputPlugOrder": 25
+  },
+  {
+   "id": 14,
+   "outputModuleId": 2,
+   "outputId": 1,
+   "inputModuleId": 12,
+   "inputId": 8,
+   "color": "#ffb437",
+   "inputPlugOrder": 28,
+   "outputPlugOrder": 27
+  },
+  {
+   "id": 18,
+   "outputModuleId": 1,
+   "outputId": 3,
+   "inputModuleId": 6,
+   "inputId": 0,
+   "color": "#4bc8b8",
+   "inputPlugOrder": 36,
+   "outputPlugOrder": 35
+  },
+  {
+   "id": 19,
+   "outputModuleId": 6,
+   "outputId": 0,
+   "inputModuleId": 11,
+   "inputId": 7,
+   "color": "#4bc8b8",
+   "inputPlugOrder": 38,
+   "outputPlugOrder": 37
+  },
+  {
+   "id": 20,
+   "outputModuleId": 1,
+   "outputId": 5,
+   "inputModuleId": 11,
+   "inputId": 3,
+   "color": "#4bc8b8",
+   "inputPlugOrder": 40,
+   "outputPlugOrder": 39
+  },
+  {
+   "id": 22,
+   "outputModuleId": 1,
+   "outputId": 4,
+   "inputModuleId": 8,
+   "inputId": 12,
+   "color": "#4bc8b8",
+   "inputPlugOrder": 44,
+   "outputPlugOrder": 43
+  },
+  {
+   "id": 23,
+   "outputModuleId": 11,
+   "outputId": 2,
+   "inputModuleId": 8,
+   "inputId": 13,
+   "color": "#00b56e",
+   "inputPlugOrder": 46,
+   "outputPlugOrder": 45
+  },
+  {
+   "id": 24,
+   "outputModuleId": 14,
+   "outputId": 2,
+   "inputModuleId": 1,
+   "inputId": 2,
+   "color": "#00b56e",
+   "inputPlugOrder": 48,
+   "outputPlugOrder": 47
+  },
+  {
+   "id": 25,
+   "outputModuleId": 11,
+   "outputId": 0,
+   "inputModuleId": 6,
+   "inputId": 2,
+   "color": "#f3374b",
+   "inputPlugOrder": 50,
+   "outputPlugOrder": 49
+  },
+  {
+   "id": 26,
+   "outputModuleId": 6,
+   "outputId": 2,
+   "inputModuleId": 1,
+   "inputId": 1,
+   "color": "#00b56e",
+   "inputPlugOrder": 52,
+   "outputPlugOrder": 51
+  },
+  {
+   "id": 29,
+   "outputModuleId": 11,
+   "outputId": 0,
+   "inputModuleId": 12,
+   "inputId": 0,
+   "color": "#f3374b",
+   "inputPlugOrder": 58,
+   "outputPlugOrder": 57
+  },
+  {
+   "id": 30,
+   "outputModuleId": 11,
+   "outputId": 1,
+   "inputModuleId": 12,
+   "inputId": 1,
+   "color": "#3695ef",
+   "inputPlugOrder": 60,
+   "outputPlugOrder": 59
+  },
+  {
+   "id": 33,
+   "outputModuleId": 8,
+   "outputId": 0,
+   "inputModuleId": 14,
+   "inputId": 0,
+   "color": "#f3374b",
+   "inputPlugOrder": 66,
+   "outputPlugOrder": 65
+  },
+  {
+   "id": 34,
+   "outputModuleId": 8,
+   "outputId": 1,
+   "inputModuleId": 14,
+   "inputId": 1,
+   "color": "#3695ef",
+   "inputPlugOrder": 68,
+   "outputPlugOrder": 67
+  },
+  {
+   "id": 35,
+   "outputModuleId": 14,
+   "outputId": 0,
+   "inputModuleId": 15,
+   "inputId": 0,
+   "color": "#f3374b",
+   "inputPlugOrder": 70,
+   "outputPlugOrder": 69
+  },
+  {
+   "id": 36,
+   "outputModuleId": 14,
+   "outputId": 1,
+   "inputModuleId": 15,
+   "inputId": 5,
+   "color": "#3695ef",
+   "inputPlugOrder": 72,
+   "outputPlugOrder": 71
+  },
+  {
+   "id": 37,
+   "outputModuleId": 13,
+   "outputId": 0,
+   "inputModuleId": 15,
+   "inputId": 1,
+   "color": "#f3374b",
+   "inputPlugOrder": 74,
+   "outputPlugOrder": 73
+  },
+  {
+   "id": 38,
+   "outputModuleId": 13,
+   "outputId": 1,
+   "inputModuleId": 15,
+   "inputId": 6,
+   "color": "#3695ef",
+   "inputPlugOrder": 76,
+   "outputPlugOrder": 75
+  },
+  {
+   "id": 39,
+   "outputModuleId": 12,
+   "outputId": 2,
+   "inputModuleId": 15,
+   "inputId": 2,
+   "color": "#f3374b",
+   "inputPlugOrder": 78,
+   "outputPlugOrder": 77
+  },
+  {
+   "id": 40,
+   "outputModuleId": 12,
+   "outputId": 3,
+   "inputModuleId": 15,
+   "inputId": 7,
+   "color": "#3695ef",
+   "inputPlugOrder": 80,
+   "outputPlugOrder": 79
+  },
+  {
+   "id": 41,
+   "outputModuleId": 8,
+   "outputId": 0,
+   "inputModuleId": 15,
+   "inputId": 3,
+   "color": "#f3374b",
+   "inputPlugOrder": 82,
+   "outputPlugOrder": 81
+  },
+  {
+   "id": 42,
+   "outputModuleId": 8,
+   "outputId": 1,
+   "inputModuleId": 15,
+   "inputId": 8,
+   "color": "#3695ef",
+   "inputPlugOrder": 84,
+   "outputPlugOrder": 83
+  },
+  {
+   "id": 43,
+   "outputModuleId": 15,
+   "outputId": 0,
+   "inputModuleId": 16,
+   "inputId": 0,
+   "color": "#f3374b",
+   "inputPlugOrder": 86,
+   "outputPlugOrder": 85
+  },
+  {
+   "id": 44,
+   "outputModuleId": 15,
+   "outputId": 1,
+   "inputModuleId": 16,
+   "inputId": 1,
+   "color": "#3695ef",
+   "inputPlugOrder": 88,
+   "outputPlugOrder": 87
+  },
+  {
+   "id": 45,
+   "outputModuleId": 8,
+   "outputId": 0,
+   "inputModuleId": 10,
+   "inputId": 2,
+   "color": "#f3374b"
+  },
+  {
+   "id": 46,
+   "outputModuleId": 8,
+   "outputId": 1,
+   "inputModuleId": 10,
+   "inputId": 5,
+   "color": "#f3374b"
+  },
+  {
+   "id": 47,
+   "outputModuleId": 10,
+   "outputId": 0,
+   "inputModuleId": 13,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 48,
+   "outputModuleId": 10,
+   "outputId": 1,
+   "inputModuleId": 13,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 49,
+   "outputModuleId": 7,
+   "outputId": 6,
+   "inputModuleId": 10,
+   "inputId": 1,
+   "color": "#00b56e"
+  },
+  {
+   "id": 50,
+   "outputModuleId": 7,
+   "outputId": 6,
+   "inputModuleId": 10,
+   "inputId": 4,
+   "color": "#00b56e"
+  }
+ ],
+ "masterModuleId": 16
+}

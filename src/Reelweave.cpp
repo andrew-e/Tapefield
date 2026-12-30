@@ -8,6 +8,7 @@
 #include "dsp/MorphMap.hpp"
 #include "dsp/VariSpeedMap.hpp"
 #include "io/WavReel.hpp"
+#include "ReadoutQuantity.hpp"
 #include "plugin.hpp"
 #include "ui/ReelweaveWidget.hpp"
 
@@ -17,30 +18,57 @@ static const float GAIN_STEPS_DB[] = {-3.f, 0.f, 6.f, 12.f};
 static const char* FOLDER_NAMES = "123456789abcdefghijklmnopqrstuvw";
 
 namespace {
-struct VariQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		int mode = 0;
-		if (Reelweave* m = dynamic_cast<Reelweave*>(module))
-			mode = m->options.vsop;
-		float sp = VariSpeedMap::knobToSpeed(getValue(), mode);
-		if (std::fabs(sp) < 1e-4f)
-			return "Stop";
-		float st = 12.f * std::log2(std::fabs(sp));
-		return string::f("%.3fx %s (%+.1f st)", std::fabs(sp), sp < 0.f ? "reverse" : "forward", st);
+struct VariQuantity : ReadoutQuantity {
+	int mode() {
+		Reelweave* m = dynamic_cast<Reelweave*>(module);
+		return m ? m->options.vsop : 0;
+	}
+	float shown(float knob) override {
+		return VariSpeedMap::knobToSpeed(knob, mode());
+	}
+	float knobFor(float speed) override {
+		return VariSpeedMap::speedToKnob(speed, mode());
+	}
+	std::string format(float speed) override {
+		return string::f("%.3f", speed);
+	}
+	std::string words() override {
+		const float speed = shown(getValue());
+		if (std::fabs(speed) < 1e-4f)
+			return "x (stopped)";
+		return string::f("x (%s, %+.1f st)", speed < 0.f ? "reverse" : "forward", 12.f * std::log2(std::fabs(speed)));
+	}
+	float convert(float number, const std::string& unit, const std::string& text) override {
+		if (unit.compare(0, 2, "st") == 0 || unit.compare(0, 4, "semi") == 0)
+			number = std::exp2(number / 12.f);
+		return has(text, "rev") || has(text, "back") ? -std::fabs(number) : number;
+	}
+	float knobForWord(const std::string& text) override {
+		if (has(text, "stop"))
+			return knobFor(0.f);
+		if (text.find_first_of("0123456789") != std::string::npos)
+			return NAN;
+		if (has(text, "rev") || has(text, "back"))
+			return knobFor(-1.f);
+		return has(text, "for") || has(text, "fwd") ? knobFor(1.f) : NAN;
 	}
 };
 
-struct MorphQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		float x = getValue();
-		float n = MorphMap::density(x);
-		std::string s;
+struct MorphQuantity : ReadoutQuantity {
+	float shown(float knob) override {
+		return MorphMap::density(knob);
+	}
+	float knobFor(float genes) override {
+		return MorphMap::knobForDensity(genes);
+	}
+	std::string words() override {
+		const float x = getValue();
+		const float n = MorphMap::density(x);
+		std::string s = " genes";
 		if (n < 0.99f)
-			s = string::f("gap (%.0f%%)", (1.f / n - 1.f) * 100.f);
+			s += string::f(" (%.0f%% gap)", (1.f / n - 1.f) * 100.f);
 		else if (n < 1.01f)
-			s = "seamless";
-		else
-			s = string::f("%.1f genes", n);
+			s += " (seamless)";
 		MorphState ms = MorphMap::evaluate(x);
 		if (ms.timeStretch)
 			s += ", stretch with clock";
@@ -50,16 +78,29 @@ struct MorphQuantity : ParamQuantity {
 			s += ", pitch";
 		return s;
 	}
+	float knobForWord(const std::string& text) override {
+		return has(text, "seam") ? MorphMap::seamless() : NAN;
+	}
 };
 
-struct OrganizeQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
+struct OrganizeQuantity : ReadoutQuantity {
+	int count() {
 		Reelweave* m = dynamic_cast<Reelweave*>(module);
-		if (!m)
-			return ParamQuantity::getDisplayValueString();
-		int count = std::max(1, m->engine.status.spliceCount);
-		int idx = std::min(count - 1, (int) std::floor(getValue() * count));
-		return string::f("Splice %d of %d", idx + 1, count);
+		return m ? std::max(1, m->engine.status.spliceCount) : 1;
+	}
+	float shown(float knob) override {
+		const int n = count();
+		return (float) (std::min(n - 1, (int) std::floor(knob * n)) + 1);
+	}
+	float knobFor(float splice) override {
+		const int n = count();
+		return n > 1 ? (std::max(1.f, std::min((float) n, std::round(splice))) - 0.5f) / n : 0.f;
+	}
+	std::string format(float splice) override {
+		return string::f("%.0f", splice);
+	}
+	std::string words() override {
+		return string::f(" of %d splice%s", count(), count() == 1 ? "" : "s");
 	}
 };
 
@@ -83,6 +124,7 @@ Reelweave::Reelweave() {
 	configParam(GENE_ATT_PARAM, -1.f, 1.f, 0.f, "Gene CV amount", "%", 0.f, 100.f);
 	configParam(VARI_ATT_PARAM, -1.f, 1.f, 0.f, "Vari-speed CV amount", "%", 0.f, 100.f);
 	configParam(SLIDE_ATT_PARAM, -1.f, 1.f, 0.f, "Slide CV amount", "%", 0.f, 100.f);
+	configParam(ORGANIZE_ATT_PARAM, -1.f, 1.f, 1.f, "Organize CV amount", "%", 0.f, 100.f);
 	configButton(REC_BUTTON_PARAM, "Record");
 	configButton(SPLICE_BUTTON_PARAM, "Splice");
 	configButton(SHIFT_BUTTON_PARAM, "Shift");
@@ -940,7 +982,8 @@ json_t* Reelweave::dataToJson() {
 
 void Reelweave::paramsFromJson(json_t* rootJ) {
 	Module::paramsFromJson(rootJ);
-	migrateWild(this, WILD_PARAM, rootJ);
+	migrateParam(this, WILD_PARAM, rootJ, 0.f);
+	migrateParam(this, ORGANIZE_ATT_PARAM, rootJ, 1.f); // the CV used to be fixed at 100 %
 }
 
 void Reelweave::dataFromJson(json_t* rootJ) {
@@ -1151,7 +1194,7 @@ void Reelweave::process(const ProcessArgs& args) {
 	c.variCv = inputs[VARI_CV_INPUT].getVoltage();
 	c.morphCv = inputs[MORPH_CV_INPUT].getVoltage();
 	c.slideCv = inputs[SLIDE_CV_INPUT].getVoltage();
-	c.organizeCv = inputs[ORGANIZE_CV_INPUT].getVoltage();
+	c.organizeCv = inputs[ORGANIZE_CV_INPUT].getVoltage() * params[ORGANIZE_ATT_PARAM].getValue();
 
 	c.recButton = params[REC_BUTTON_PARAM].getValue() > 0.5f;
 	c.spliceButton = params[SPLICE_BUTTON_PARAM].getValue() > 0.5f;

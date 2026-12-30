@@ -28,11 +28,11 @@ struct PanelLabels : Widget {
 
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, kAmber);
-		nvgFontSize(vg, mm2px(2.7f));
-		nvgText(vg, mm2px(5.f), mm2px(6.f), "JUMBLEWEAVE", NULL);
+		nvgFontSize(vg, mm2px(3.2f));
+		nvgText(vg, mm2px(5.f), mm2px(8.f), "JUMBLEWEAVE", NULL);
 		nvgFillColor(vg, nvgRGB(0xe8, 0xc9, 0x7a));
 		nvgFontSize(vg, mm2px(1.55f));
-		nvgText(vg, mm2px(5.f), mm2px(9.2f), "6 x 6 SIGNAL ROUTER", NULL);
+		nvgText(vg, mm2px(5.f), mm2px(11.4f), "6 x 6 SIGNAL ROUTER", NULL);
 
 		nvgFillColor(vg, kDim);
 		nvgFontSize(vg, mm2px(1.4f));
@@ -45,17 +45,18 @@ struct PanelLabels : Widget {
 
 		nvgFillColor(vg, kInk);
 		nvgFontSize(vg, mm2px(1.45f));
-		nvgText(vg, mm2px(28.f), mm2px(28.5f), "ROTATE", NULL);
-		nvgText(vg, mm2px(28.f), mm2px(60.5f), "BLEND", NULL);
-		nvgText(vg, mm2px(28.f), mm2px(82.5f), "WILD", NULL);
+		const float rows[3] = {37.5f, 67.5f, 97.5f};
+		const char* names[3] = {"ROTATE", "BLEND", "WILD"};
+		for (int i = 0; i < 3; ++i)
+			nvgText(vg, mm2px(19.4f), mm2px(rows[i] - 6.6f), names[i], NULL);
 
 		nvgFillColor(vg, kDim);
-		nvgFontSize(vg, mm2px(1.2f));
-		nvgText(vg, mm2px(16.f), mm2px(46.5f), "CV", NULL);
-		nvgText(vg, mm2px(40.f), mm2px(46.5f), "CV", NULL);
-		nvgText(vg, mm2px(16.f), mm2px(72.5f), "ROTATE", NULL);
-		nvgText(vg, mm2px(40.f), mm2px(72.5f), "BLEND", NULL);
-		nvgText(vg, mm2px(28.f), mm2px(112.5f), "WILD CV", NULL);
+		nvgFontSize(vg, mm2px(1.3f));
+		for (int i = 0; i < 3; ++i) {
+			nvgText(vg, mm2px(i < 2 ? 39.f : 29.8f), mm2px(rows[i] - 6.4f), "CV", NULL);
+			if (i < 2)
+				nvgText(vg, mm2px(29.8f), mm2px(rows[i] - 6.4f), "AMOUNT", NULL);
+		}
 
 		nvgFillColor(vg, nvgRGB(0x5c, 0x9c, 0xf0));
 		nvgText(vg, mm2px(28.f), mm2px(123.f), "BLUE = INPUT 1", NULL);
@@ -142,14 +143,15 @@ JumbleweaveWidget::JumbleweaveWidget(Jumbleweave* module) {
 		addChild(led);
 	}
 
-	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 36.f), module, Jumbleweave::ROTATE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 68.f), module, Jumbleweave::BLEND_PARAM));
-	addParam(createParamCentered<Trimpot>(P(16.f, 50.f), module, Jumbleweave::ROTATE_ATT_PARAM));
-	addParam(createParamCentered<Trimpot>(P(40.f, 50.f), module, Jumbleweave::BLEND_ATT_PARAM));
-	addInput(createInputCentered<PJ301MPort>(P(16.f, 64.f), module, Jumbleweave::ROTATE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(40.f, 64.f), module, Jumbleweave::BLEND_CV_INPUT));
-	addParam(createParamCentered<RoundBlackKnob>(P(28.f, 90.f), module, Jumbleweave::WILD_PARAM));
-	addInput(createInputCentered<PJ301MPort>(P(28.f, 105.f), module, Jumbleweave::WILD_CV_INPUT));
+	// Every knob with its CV amount and CV input on either side.
+	addParam(createParamCentered<RoundBlackKnob>(P(19.4f, 37.5f), module, Jumbleweave::ROTATE_PARAM));
+	addParam(createParamCentered<Trimpot>(P(29.8f, 37.5f), module, Jumbleweave::ROTATE_ATT_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(39.f, 37.5f), module, Jumbleweave::ROTATE_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(19.4f, 67.5f), module, Jumbleweave::BLEND_PARAM));
+	addParam(createParamCentered<Trimpot>(P(29.8f, 67.5f), module, Jumbleweave::BLEND_ATT_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(39.f, 67.5f), module, Jumbleweave::BLEND_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(19.4f, 97.5f), module, Jumbleweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(29.8f, 97.5f), module, Jumbleweave::WILD_CV_INPUT));
 }
 
 void JumbleweaveWidget::appendContextMenu(Menu* menu) {
