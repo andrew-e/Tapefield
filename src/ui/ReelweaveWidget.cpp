@@ -15,18 +15,20 @@ Vec P(float x, float y) {
 	return mm2px(Vec(x, y));
 }
 
-// Panel layout (mm). Gene/Slide/Organize on the left, the transport in the
-// middle, texture (Morph/SOS/Wild) on the right, and every jack along the bottom.
+// Panel layout (mm). In, S.O.S. (the input/loop mix) and Out across the top, then
+// the tape. Gene/Slide/Organize on the left, the transport in the middle, and
+// Morph/Wild and the control outputs on the right.
 namespace L {
-const Vec GENE(17, 56), SLIDE(17, 79), ORGANIZE(17, 101);
-const Vec GENE_ATT(32, 51), GENE_CV(32, 61), SLIDE_ATT(32, 74), SLIDE_CV(32, 84), ORGANIZE_CV(32, 101);
-const Vec VARI(61, 62), VARI_ATT(53, 79), VARI_CV(69, 79);
-const Vec MORPH(105, 56), SOS(105, 79), MORPH_CV(90, 56), SOS_CV(90, 79);
-const Vec REC(48, 92), SPLICE(61, 92), SHIFT(74, 92);
-const Vec CLOCK(53, 104), PLAY(69, 104);
-const Vec WILD(105, 101), WILD_CV(90, 101);
-const float JY = 117.f;
-const float IN_L = 9, IN_R = 20, REC_IN = 37, SPLICE_IN = 49, SHIFT_IN = 61, CV_OUT = 77, EOSG = 89, OUT_L = 102, OUT_R = 113;
+const float TOP = 22.5f;
+const Vec IN_L(9, TOP), IN_R(20.5f, TOP), SOS(56, TOP), SOS_CV(67.5f, TOP), OUT_L(101.5f, TOP), OUT_R(113, TOP);
+const Vec GENE(17, 66), SLIDE(17, 88.5f), ORGANIZE(17, 111);
+const Vec GENE_ATT(32, 61), GENE_CV(32, 70.7f), SLIDE_ATT(32, 83.5f), SLIDE_CV(32, 93.2f), ORGANIZE_ATT(32, 106), ORGANIZE_CV(32, 115.7f);
+const Vec VARI(61, 67), VARI_ATT(53, 83.2f), VARI_CV(69, 83.2f);
+const Vec REC(48, 96.2f), SPLICE(61, 96.2f), SHIFT(74, 96.2f);
+const Vec REC_IN(48, 104.6f), SPLICE_IN(61, 104.6f), SHIFT_IN(74, 104.6f);
+const Vec CLOCK(53, 117), PLAY(69, 117);
+const Vec MORPH(105, 66), MORPH_CV(90, 66), WILD(105, 88.5f), WILD_CV(90, 88.5f);
+const Vec CV_OUT(91, 112), EOSG(105, 112);
 } // namespace L
 
 struct PanelLabels : Widget {
@@ -56,33 +58,38 @@ struct PanelLabels : Widget {
 		label(vg, L::GENE.x, L::GENE.y - 10.4f, "GENE");
 		label(vg, L::SLIDE.x, L::SLIDE.y - 10.4f, "SLIDE");
 		label(vg, L::ORGANIZE.x, L::ORGANIZE.y - 10.4f, "ORGANIZE");
-		label(vg, L::VARI.x, L::VARI.y - 12.f, "VARI-SPEED");
+		label(vg, L::VARI.x, L::VARI.y - 11.4f, "VARI-SPEED");
 		label(vg, L::MORPH.x, L::MORPH.y - 10.4f, "MORPH");
-		label(vg, L::SOS.x, L::SOS.y - 10.4f, "S.O.S.");
 		label(vg, L::WILD.x, L::WILD.y - 10.4f, "WILD");
-		label(vg, L::REC.x, L::REC.y - 5.f, "REC");
-		label(vg, L::SPLICE.x, L::SPLICE.y - 5.f, "SPLICE");
-		label(vg, L::SHIFT.x, L::SHIFT.y - 5.f, "SHIFT");
+		nvgFontSize(vg, mm2px(2.1f));
+		label(vg, L::REC.x, L::REC.y - 4.4f, "REC");
+		label(vg, L::SPLICE.x, L::SPLICE.y - 4.4f, "SPLICE");
+		label(vg, L::SHIFT.x, L::SHIFT.y - 4.4f, "SHIFT");
 
 		nvgFillColor(vg, nvgRGB(0x8f, 0xa8, 0xa8));
 		nvgFontSize(vg, mm2px(1.7f));
 		label(vg, L::GENE_CV.x, L::GENE_CV.y + 4.8f, "CV");
-		label(vg, L::SLIDE_CV.x, L::SLIDE_CV.y + 5.f, "CV");
-		label(vg, L::ORGANIZE_CV.x, L::ORGANIZE_CV.y - 5.f, "CV");
-		label(vg, L::VARI_CV.x, L::VARI_CV.y + 5.f, "CV");
-		label(vg, L::VARI_ATT.x, L::VARI_ATT.y + 4.5f, "AMT");
+		label(vg, L::SLIDE_CV.x, L::SLIDE_CV.y + 4.8f, "CV");
+		label(vg, L::ORGANIZE_CV.x, L::ORGANIZE_CV.y + 4.8f, "CV");
+		for (const Vec& att : {L::GENE_ATT, L::SLIDE_ATT, L::ORGANIZE_ATT})
+			label(vg, att.x, att.y - 4.2f, "AMT");
+		label(vg, L::VARI_CV.x + 5.8f, L::VARI_CV.y, "CV");
+		label(vg, L::VARI_ATT.x - 5.6f, L::VARI_ATT.y, "AMT");
 		label(vg, L::MORPH_CV.x, L::MORPH_CV.y + 5.f, "CV");
-		label(vg, L::SOS_CV.x, L::SOS_CV.y + 5.f, "CV");
+		label(vg, L::SOS_CV.x, L::TOP - 6.2f, "CV");
 		label(vg, L::WILD_CV.x, L::WILD_CV.y + 5.f, "CV");
-		label(vg, L::CLOCK.x, L::CLOCK.y - 5.f, "CLOCK");
-		label(vg, L::PLAY.x, L::PLAY.y - 5.f, "PLAY");
+		label(vg, L::CLOCK.x, L::CLOCK.y - 5.6f, "CLOCK");
+		label(vg, L::PLAY.x, L::PLAY.y - 5.6f, "PLAY");
 
 		nvgFillColor(vg, nvgRGB(0xb8, 0xc9, 0xc9));
 		nvgFontSize(vg, mm2px(1.8f));
-		const char* names[] = {"IN L", "IN R", "REC", "SPLICE", "SHIFT", "CV OUT", "EOSG", "OUT L", "OUT R"};
-		float xs[] = {L::IN_L, L::IN_R, L::REC_IN, L::SPLICE_IN, L::SHIFT_IN, L::CV_OUT, L::EOSG, L::OUT_L, L::OUT_R};
-		for (int i = 0; i < 9; i++)
-			label(vg, xs[i], L::JY - 5.f, names[i]);
+		label(vg, L::IN_L.x, L::TOP - 6.2f, "IN L");
+		label(vg, L::IN_R.x, L::TOP - 6.2f, "IN R");
+		label(vg, L::SOS.x, L::TOP - 6.2f, "S.O.S.");
+		label(vg, L::OUT_L.x, L::TOP - 6.2f, "OUT L");
+		label(vg, L::OUT_R.x, L::TOP - 6.2f, "OUT R");
+		label(vg, L::CV_OUT.x, L::CV_OUT.y - 5.8f, "CV OUT");
+		label(vg, L::EOSG.x, L::EOSG.y - 5.8f, "EOSG");
 	}
 };
 
@@ -113,13 +120,13 @@ struct TapeDisplay : Widget {
 
 		float margin = mm2px(3.f);
 		float top = mm2px(2.6f);
-		float railY = h * 0.56f;
+		float railY = h * 0.53f;
 		float railL = margin + mm2px(9.f);
 		float railR = w - margin - mm2px(9.f);
 
 		// Tape reels.
-		float reelR = mm2px(5.2f);
-		float reelY = h * 0.56f;
+		float reelR = mm2px(4.8f);
+		float reelY = railY;
 		for (float x : {margin + reelR, w - margin - reelR}) {
 			nvgBeginPath(vg);
 			nvgCircle(vg, x, reelY, reelR);
@@ -275,9 +282,9 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	labels->setSize(box.size);
 	addChild(labels);
 
-	display = createWidget<TapeDisplay>(P(6.f, 13.f));
+	display = createWidget<TapeDisplay>(P(6.f, 30.f));
 	display->module = module;
-	display->setSize(mm2px(Vec(110.f, 27.f)));
+	display->setSize(mm2px(Vec(110.f, 21.f)));
 	addChild(display);
 
 	auto at = [](Vec v) { return mm2px(v); };
@@ -286,10 +293,11 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::ORGANIZE), module, Reelweave::ORGANIZE_PARAM));
 	addParam(createParamCentered<RoundHugeBlackKnob>(at(L::VARI), module, Reelweave::VARI_PARAM));
 	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::MORPH), module, Reelweave::MORPH_PARAM));
-	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::SOS), module, Reelweave::SOS_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(at(L::SOS), module, Reelweave::SOS_PARAM));
 	addParam(createParamCentered<Davies1900hLargeBlackKnob>(at(L::WILD), module, Reelweave::WILD_PARAM));
 	addParam(createParamCentered<Trimpot>(at(L::GENE_ATT), module, Reelweave::GENE_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(at(L::SLIDE_ATT), module, Reelweave::SLIDE_ATT_PARAM));
+	addParam(createParamCentered<Trimpot>(at(L::ORGANIZE_ATT), module, Reelweave::ORGANIZE_ATT_PARAM));
 	addParam(createParamCentered<Trimpot>(at(L::VARI_ATT), module, Reelweave::VARI_ATT_PARAM));
 
 	addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<RedLight>>>(at(L::REC), module, Reelweave::REC_BUTTON_PARAM, Reelweave::REC_LIGHT));
@@ -306,15 +314,15 @@ ReelweaveWidget::ReelweaveWidget(Reelweave* module) {
 	addInput(createInputCentered<PJ301MPort>(at(L::CLOCK), module, Reelweave::CLOCK_INPUT));
 	addInput(createInputCentered<PJ301MPort>(at(L::PLAY), module, Reelweave::PLAY_INPUT));
 
-	addInput(createInputCentered<PJ301MPort>(P(L::IN_L, L::JY), module, Reelweave::AUDIO_L_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(L::IN_R, L::JY), module, Reelweave::AUDIO_R_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(L::REC_IN, L::JY), module, Reelweave::REC_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(L::SPLICE_IN, L::JY), module, Reelweave::SPLICE_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(L::SHIFT_IN, L::JY), module, Reelweave::SHIFT_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(L::CV_OUT, L::JY), module, Reelweave::CV_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(L::EOSG, L::JY), module, Reelweave::EOSG_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(L::OUT_L, L::JY), module, Reelweave::AUDIO_L_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(L::OUT_R, L::JY), module, Reelweave::AUDIO_R_OUTPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::IN_L), module, Reelweave::AUDIO_L_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::IN_R), module, Reelweave::AUDIO_R_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::REC_IN), module, Reelweave::REC_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::SPLICE_IN), module, Reelweave::SPLICE_INPUT));
+	addInput(createInputCentered<PJ301MPort>(at(L::SHIFT_IN), module, Reelweave::SHIFT_INPUT));
+	addOutput(createOutputCentered<PJ301MPort>(at(L::CV_OUT), module, Reelweave::CV_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(at(L::EOSG), module, Reelweave::EOSG_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(at(L::OUT_L), module, Reelweave::AUDIO_L_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(at(L::OUT_R), module, Reelweave::AUDIO_R_OUTPUT));
 }
 
 void ReelweaveWidget::appendContextMenu(Menu* menu) {

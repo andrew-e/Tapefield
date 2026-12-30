@@ -3,30 +3,60 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ReadoutQuantity.hpp"
 #include "plugin.hpp"
 #include "ui/MimeoweaveWidget.hpp"
 
 namespace tapefield {
 
 namespace {
-struct ZoneQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		int z = clamp((int) std::floor(getValue() * 8.f * 0.99999f), 0, 7);
+int zoneAt(float knob) {
+	return clamp((int) std::floor(knob * 8.f * 0.99999f), 0, 7);
+}
+
+struct ZoneQuantity : ReadoutQuantity {
+	float shown(float knob) override {
+		return (float) zoneAt(knob);
+	}
+	float knobFor(float zone) override {
+		return (clamp(std::round(zone), 0.f, 7.f) + 0.5f) / 8.f;
+	}
+	std::string format(float zone) override {
+		return string::f("%.0f", zone);
+	}
+	std::string words() override {
+		const int z = zoneAt(getValue());
 		float lo = MimeoEngine::zoneLo(z) * 1000.f, hi = MimeoEngine::zoneHi(z) * 1000.f;
 		auto fmt = [](float ms) { return ms >= 1000.f ? string::f("%.2f s", ms / 1000.f) : string::f("%.1f ms", ms); };
-		return string::f("Zone %d (%s - %s)", z, fmt(lo).c_str(), fmt(hi).c_str());
+		return string::f(" (%s - %s)", fmt(lo).c_str(), fmt(hi).c_str());
 	}
 };
 
-struct RateQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		if (!module)
-			return ParamQuantity::getDisplayValueString();
-		float zoneV = module->params[Mimeoweave::ZONE_PARAM].getValue();
-		int z = clamp((int) std::floor(zoneV * 8.f * 0.99999f), 0, 7);
-		float lo = MimeoEngine::zoneLo(z), hi = MimeoEngine::zoneHi(z);
-		float d = lo * std::pow(hi / lo, 1.f - clamp(getValue(), 0.f, 1.f)) * 1000.f;
-		return d >= 1000.f ? string::f("%.3f s", d / 1000.f) : string::f("%.1f ms", d);
+// Always in milliseconds, so that a typed number has one meaning in every Zone.
+struct RateQuantity : ReadoutQuantity {
+	void range(float& lo, float& hi) {
+		const int z = zoneAt(module ? module->params[Mimeoweave::ZONE_PARAM].getValue() : 0.43f);
+		lo = MimeoEngine::zoneLo(z) * 1000.f;
+		hi = MimeoEngine::zoneHi(z) * 1000.f;
+	}
+	float shown(float knob) override {
+		float lo, hi;
+		range(lo, hi);
+		return lo * std::pow(hi / lo, 1.f - clamp(knob, 0.f, 1.f));
+	}
+	float knobFor(float ms) override {
+		float lo, hi;
+		range(lo, hi);
+		return 1.f - std::log(ms / lo) / std::log(hi / lo);
+	}
+	std::string format(float ms) override {
+		return string::f("%.1f", ms);
+	}
+	std::string words() override {
+		return " ms";
+	}
+	float convert(float number, const std::string& unit, const std::string&) override {
+		return !unit.empty() && unit[0] == 's' ? number * 1000.f : number;
 	}
 };
 } // namespace

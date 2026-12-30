@@ -47,6 +47,27 @@ struct VariSpeedMap {
 		return th < 0.f ? -s : s;
 	}
 
+	/** The knob position for a speed; the nearest one if the knob cannot reach it. */
+	static float speedToKnob(float speed, int mode = 0) {
+		if (mode == 2 && speed <= 0.f)
+			return 0.f;
+		if (speed == 0.f)
+			return 0.5f;
+		if (mode != 2 && std::fabs(std::fabs(speed) - 1.f) < 1e-5f)
+			return speed > 0.f ? unityForward() : unityReverse();
+		// Speed only ever rises away from the stop.
+		float still = mode == 2 ? 0.f : 0.5f;
+		float fast = speed > 0.f ? 1.f : 0.f;
+		for (int i = 0; i < 40; ++i) {
+			const float x = 0.5f * (still + fast);
+			if (std::fabs(knobToSpeed(x, mode)) < std::fabs(speed))
+				still = x;
+			else
+				fast = x;
+		}
+		return fast;
+	}
+
 	static float speedToSemitones(float speed) {
 		if (speed == 0.f)
 			return 0.f;

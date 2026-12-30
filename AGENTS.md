@@ -80,6 +80,8 @@ and deliberate deviations.
   it alone during development.
 - Current release target: manifest `2.0.0`, product release `1.0.0`. After a
   release, each new manifest version must be greater than the last one.
+- The slug is `Tapefield` and the C++ namespace is `tapefield`. Never change the
+  slug: Rack finds the modules in saved patches and presets by it.
 
 ## Analog module policy
 
@@ -152,6 +154,9 @@ No engine allocates, locks, does file I/O or throws in `process()`.
   `displayBase`/`displayMultiplier` for Hz/ms/dB.
 - `configInput`, `configOutput`, `configLight`, `configBypass` where appropriate.
 - `getParamQuantity(id)->description` for every non-obvious control.
+- A knob that shows anything but its position (a speed, a splice, a time) uses
+  `ReadoutQuantity`, so the number it shows can be typed back. Never put words
+  in `getDisplayValueString()`: Rack cannot read them back.
 - `randomizeEnabled = false` for destructive or time-based parameters.
 - `createModel<Module, ModuleWidget>("Slug")` at the bottom of the `.cpp`.
 
@@ -172,6 +177,11 @@ No engine allocates, locks, does file I/O or throws in `process()`.
 
 - Panel width = HP × 15 px, height = 380 px. Screws in the corners.
 - No SVG text; draw labels with NanoVG in a `PanelLabels` widget.
+- Put a CV or gate jack, and its amount trimmer, beside the control it moves,
+  not in a separate row or column of jacks.
+- Shared top row where a module has the parts for it: In, Level, Mix (amount,
+  CV), Out, left to right, jacks centred at 22.5 mm; the screen goes below it.
+  See "Panels" in `dev/architecture.md`.
 - Use `mm2px(Vec)` and consistent component spacing.
 - Publish UI snapshots from the audio thread every ~32 samples; use the
   double-buffer + sequence pattern in `src/plugin.hpp` (`readSnapshot`).
@@ -240,8 +250,8 @@ make -C tools                       # offline renderers
 make dist                           # distributable .vcvplugin
 ```
 
-- CI downloads Rack SDK 2.6.6 for macOS arm64 and Linux x64 and runs
-  `make -j2` + `make test`.
+- CI downloads Rack SDK 2.6.6 for Windows x64, Linux x64, macOS arm64 and macOS
+  x64, runs `make dist` and `make test`, and keeps the four packages.
 - Add new tests to `tests/Makefile` and the `test` target.
 - Add new renderers to `tools/Makefile` and `tools/README.md`.
 - Update `plugin.json`, `src/plugin.cpp`, `README.md`, `CHANGELOG.md`, `NOTICE`,
@@ -268,7 +278,7 @@ make dist                           # distributable .vcvplugin
 - [ ] Playground patch.
 - [ ] `plugin.json`, `plugin.cpp`, `README.md`, `CHANGELOG.md`, `NOTICE`.
 - [ ] `dev/architecture.md`, `dev/calibration.md`, `dev/plans/research/<module>.md`.
-- [ ] `make test`, `make -j4`, `make dist` clean on macOS and Linux.
+- [ ] `make test`, `make -j4`, `make dist` clean on macOS, Linux and Windows.
 - [ ] CPU and memory within budget (<10% of one core at 48 kHz typical).
 - [ ] No copied brand, panel, code, firmware or manual text; no product names
       in tracked files.
@@ -297,7 +307,6 @@ A module is done when:
 | Plexweave | 18 | `PlexusEngine` |
 | Wobbleweave | 12 | `WobbleEngine` |
 | Mimeoweave | 18 | `MimeoEngine` |
-| Spectraweave | 32 | `SpectralEngine` |
 | Quadfilterweave | 20 | `QuadPeakEngine` |
 | Jumbleweave | 12 | `RouterEngine` |
 
@@ -308,4 +317,4 @@ A module is done when:
   fails, create a fresh venv in a temporary directory.
 - `reference/` is gitignored. Keep manuals, demos and measurements there; never
   ship them.
-- macOS is the primary development platform; Linux CI must stay green.
+- macOS is the primary development platform; the Windows and Linux builds must stay green.

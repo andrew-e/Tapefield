@@ -23,7 +23,10 @@ Open questions: every amount below was set by measurement (how far apart two nea
 | Gene length range | `src/dsp/GeneSizeMap.hpp` | whole splice → 12 s (first 3 % of travel) → 0.5 ms, exponential |
 | Morph landmarks and pan/pitch ramps | `src/dsp/MorphMap.hpp` | gap 0.8× at full CCW, seamless −108°…−102°, 2× −30°, 3× +30°, 4× +75° |
 | Chord ratios | `TapeOptions::mcr` in `src/dsp/TapeEngine.hpp` | 2, 3, 4 |
-| Seam crossfade | `fadeSeconds` in `TapeEngine.hpp`, menu in the widget | 4 ms |
+| Seam crossfade, also used for every jump | `fadeSeconds` in `TapeEngine.hpp`, menu in the widget | 4 ms |
+| Slide on a looping splice | `SLIDE_HOP_FRAMES`, `SLIDE_HOP_SECONDS` in `src/dsp/TapeEngine.cpp` | hops of 10 ms or more (5 % of a short splice), at most one every 20 ms |
+| Genes at once | `MAX_VOICES`, `VOICE_SLOTS` in `TapeEngine.hpp` | 6, and 10 more that are fading out |
+| Output limit | `softLimit()` in `src/dsp/TapeEngine.cpp` | clean to 8 V, rounded off towards 10 V |
 | CV Out envelope | `src/dsp/EnvelopeFollower.hpp` | 5 ms attack, 120 ms release; 0–8 V |
 | EOSG pulse | `EOSG_SECONDS` in `src/dsp/TapeEngine.cpp` | 8 ms |
 | Input gain steps | `Reelweave::inputGainDb()` | −3, 0, +6, +12 dB |
@@ -77,6 +80,7 @@ Open questions: loop damping across the Wobble range, the Smooth cutoff ratio, a
 | Zone edges | `ZONE_LO_POW`, `ZONE_HI_POW`, `kZoneRef` in `src/dsp/MimeoEngine.cpp` | powers of two at 50,176 Hz |
 | Tempo divisions | `TEMPO_DIV` | x2 … /2, 13 steps |
 | Color breakpoints | `C_POS` and the `C_*` tables | six points, neutral at 0.8 |
+| Color in the loop | `prepareLoopTrim()` | the filter's highest gain is divided out of the feedback (at most 25 %), so only Repeats decides whether the loop grows |
 | Smear allpass lengths | `HALO_LEN` | 113–797 samples at 48 kHz |
 | Repeats taper | `MimeoEngine::repeatsGain()` | 0.985 at 0.70, up to 1.435 |
 | Feedback limiter | process, "Feedback gain" section | knee at 0.5 (2.5 V) |
@@ -89,53 +93,6 @@ Open questions: loop damping across the Wobble range, the Smooth cutoff ratio, a
 | Wild shortest repeat | `kWildMinSeconds` | 20 ms |
 
 Open questions: Color filter curves (best fitted to impulse responses at each breakpoint), Smear depth and modulation, and the limiter knee.
-
-## Spectraweave
-
-Constants live in `src/dsp/SpectralEngine.hpp` (class constants) and at the top of `src/dsp/SpectralEngine.cpp`.
-
-| What | Where | Current value |
-|---|---|---|
-| Harmonic count | `SPECTRAL_PARTIALS` | 128 per side (64 odd, 64 even) |
-| Frequency range | `spectralNoteToHz()` | 16.351597 Hz × 2^(9 × knob + fine + V/oct) |
-| Fine tune | `Spectraweave::process()` | ±100 cents |
-| Partials law | `spectralPartialGain()` | `clamp(128 p² − n, 0, 1)`: harmonics open one at a time |
-| Band-limit taper | `bankSum()` | full level below 0.42 fs, silent at 0.48 fs, using peak instantaneous frequency incl. FM |
-| FM depth | `FM_CYCLES` | 4 cycles of phase deviation at full index; index smoothed over 4 ms |
-| Live input gain | `liveGain()` | `4 k²`: unity at noon, +12 dB at full |
-| Live analysis | `controlBlock()`, `analyze()` | heterodyne per harmonic, 4 one-pole stages, bandwidth `f_slide × ANALYSIS_BW_MIN × 2^(ANALYSIS_BW_OCT × Focus)` = 0.5–1.23 × f_slide |
-| Live envelopes | `controlBlock()` | attack 1 ms × 2^(5 Focus), release 5 ms × 2^(8 Focus) |
-| Live level | `kLiveScale` | 0.8 |
-| Spectral contrast | `readArray()` | gamma 2^(2 × (0.5 − Focus)) relative to the frame peak, RMS restored |
-| Fine position | `readArray()` | Slide + (Focus − 0.5) × √count spectra |
-| Even detune | `evenDetune()` | Array −knob oct, Noise/Chaos +knob oct; patched: knob × CV at 1 V/oct, clamp ±4 oct |
-| Array normalisation | `finalizeRecording()` | loudest captured spectrum's L2 norm → 0.9 |
-| Capture rate | `kCaptureSeconds` | one spectrum per 1 ms |
-| Clocked-capture window | `kAutoClockWindow` | a clock within the last 3 s |
-| Noise filters | `processSide()` Noise branch | LP 20 Hz × 2^(10 Slide), HP 20 Hz × 2^(10 Focus) |
-| Noise deviation | `NOISE_DEV_REL`, `NOISE_DEV_HZ` | p² × (2 f0 + 2000 Hz) × band noise (unit RMS for a 20 kHz band); AM 1 + 0.5 p × band |
-| Chaos | `processSide()` Chaos branch, `CHAOS_LEAK_PER_S` | pair ratio 1 + 15 Focus², feedback = Slide, leak 240/s |
-| Follow range | `process()` | B knob ±4 octaves from A, zero at noon |
-| Sync correction | `SyncCorrector`, `SyncTables` | 16-tap Blackman-Harris windowed sinc, cutoff 0.92 × Nyquist, 8-sample latency |
-| Mode change fade | `kModeFadeSeconds` | 3 ms out, state reset, 3 ms in |
-| LF divisor | `LF_DIVISOR` | 64 |
-| CV rate | `setCvRate()`, module tap tempo | 0.125–1000 Hz; taps up to 8.5 s apart; free-runs after 2 missed periods |
-| Sub/CV scale | `EF_SCALE`, `kCvScale` | envelope 0–8 V, random/LFO 0–8 V, sub ±5 V |
-| Sub oscillator | `processSide()` | A: polyBLEP saw; B: tanh(2 sin)/tanh 2; one octave down |
-| Odd/Even saturation | `softClip()` | linear to 1.2 (6 V), shoulder to 1.6 (8 V); Odd + Even normal soft-limits above 8 V |
-| Interval light | `tuningFor()`, `TUNING_CENTS` | ±8 cents of 0/701.955/498.045 cents (green), 386.314/884.359 cents (red), octave-folded |
-| Default array | `fillDefaultArray()` | sine → saw → square → pulse (duty 50 % → 10 %) over 1024 spectra |
-| Wild intervals | `kWildEven`, `kWildChaos` in `src/dsp/SpectralEngine.cpp` | Even: ±12, +7, −5, +19 semitones; Chaos: 0, 7, −5, 12, 3, −12, 10, −2 × Wild × Slide (at least 0.25) |
-| Wild decisions | `WILD_NOTE_RATIO`, `WILD_NOTE_GAP`, `WILD_DWELL_*`, `wildSide()` | on a 0.8-semitone change or a clock, 50 ms apart at least; otherwise every 1–5 s; Slide ±0.5 × Wild |
-
-Open questions: the Focus laws and the Noise and Chaos models are calibrated by ear and against the tests, not against reference recordings.
-
-Measured (Linux x86-64 container, 48 kHz, `tests/spectraweave_tests.cpp`):
-
-- Array/Array at 55 Hz: 1.17 µs per sample, 5.6 % of one core. Live/Live: 1.92 µs, 9.2 %.
-- Default patch: 99.9 % of the energy on harmonic bins. FM at full index: aliasing below −50 dB.
-- Sync aliasing: −46.8 dB at 210 Hz, −40.2 dB at 1010 Hz (test limits −45 and −35 dB).
-- Live mode: pitch tracking within ±0.5 cent, rise under 25 ms, ripple under 2 %, neighbouring harmonics under 10 % at Focus 0.
 
 ## Quadfilterweave
 

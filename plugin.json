@@ -4,8 +4,8 @@
   "version": "2.0.0",
   "license": "GPL-3.0-or-later",
   "brand": "Tapefield",
-  "author": "Tapefield",
-  "description": "Tape, microsound, spatial, random-voltage, and spectral instruments for VCV Rack.",
+  "author": "Andrew Elmore",
+  "description": "Tape, microsound, spatial, filter and random-voltage instruments for VCV Rack.",
   "authorEmail": "",
   "authorUrl": "",
   "pluginUrl": "",
@@ -66,18 +66,6 @@
         "Effect",
         "Digital",
         "Chorus"
-      ]
-    },
-    {
-      "slug": "Spectraweave",
-      "name": "Spectraweave",
-      "description": "Dual spectral oscillator with live resynthesis, stored spectral arrays, odd/even harmonic outputs, FM bus, Follow and Sync",
-      "keywords": "spectral oscillator additive resynthesis vocoder array harmonics odd even FM complex oscillator",
-      "tags": [
-        "Oscillator",
-        "Dual",
-        "Digital",
-        "Vocoder"
       ]
     },
     {

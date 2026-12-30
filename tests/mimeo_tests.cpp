@@ -376,7 +376,43 @@ static void testWild() {
 	CHECK(e.mishear[0] == 1.0 && e.mishear[1] == 1.0);
 }
 
+// Below its take-off point (about 2:00) Repeats always dies away, at every
+// Color: no resonance of the filter may build up into a whistle of its own.
+static void testColorDoesNotTakeOff() {
+	const float zones[2] = {0.05f, 0.45f};
+	for (float zone : zones) {
+		for (int i = 0; i <= 20; ++i) {
+			MimeoEngine e;
+			e.noiseFloor = 2;
+			e.prepare(44100.f);
+			MimeoControls c;
+			c.zone = zone;
+			c.rate = 0.5f;
+			c.mix = 1.f;
+			c.color = i / 20.f;
+			c.repeats = 0.66f;
+			c.leftConnected = c.rightConnected = true;
+			MimeoOutputs out;
+			uint32_t seed = 7;
+			float early = 0.f, late = 0.f;
+			const int N = 44100 * 12;
+			for (int k = 0; k < N; ++k) {
+				seed = seed * 1664525u + 1013904223u;
+				c.audioL = c.audioR = k < 4410 ? 0.3f * ((int32_t) seed / 2147483648.f) : 0.f;
+				e.process(c, MimeoOutputs(), out);
+				if (k < 44100)
+					early = std::max(early, std::fabs(out.l));
+				if (k > N - 22050)
+					late = std::max(late, std::fabs(out.l));
+			}
+			CHECK(early > 0.05f);
+			CHECK(late < 0.1f * early);
+		}
+	}
+}
+
 int main() {
+	testColorDoesNotTakeOff();
 	testZones();
 	testImpulseAndFeedback();
 	testMaxFeedback();

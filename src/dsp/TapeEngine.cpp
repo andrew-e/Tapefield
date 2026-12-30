@@ -14,6 +14,8 @@ constexpr double PI_D = 3.14159265358979323846;
 constexpr float PI_F = 3.14159265358979323846f;
 constexpr double REEL_RATE = 48000.0;
 constexpr float EOSG_SECONDS = 0.008f;
+constexpr double SLIDE_HOP_FRAMES = 480.0;  // how far Slide moves before the playhead follows
+constexpr double SLIDE_HOP_SECONDS = 0.02;  // ...and how often it may
 constexpr float WILD_MEMORY_SECONDS = 0.05f; // how much of the playback Wild remembers
 constexpr float WILD_MEMORY_GAIN = 37.f;     // ...and how finely it listens (1.0 = 5 V)
 
@@ -23,6 +25,15 @@ float clamp01(float x) {
 
 float lerp(float a, float b, float t) {
 	return a + (b - a) * t;
+}
+
+// Many genes at once can add up to more than the output holds. Clean to 8 V, then
+// rounded off towards 10 V (1.0 = 5 V).
+float softLimit(float x) {
+	const float a = std::fabs(x);
+	if (a <= 1.6f)
+		return x;
+	return std::copysign(1.6f + 0.4f * std::tanh((a - 1.6f) / 0.4f), x);
 }
 
 // Hermite interpolation between h[1] and h[2] (one sample of latency).
@@ -87,7 +98,8 @@ void TapeEngine::setState(ReelState* s) {
 	stopPending = false;
 	lockedPrevPos = -1.0;
 	contFadeAge = 0.0;
-	lastSlideStart = -1.0;
+	seamSplice = -1;
+	slideDone = slide;
 	passLeft = 0.0;
 	currentSplice = 0;
 	if (state) {
@@ -101,6 +113,7 @@ void TapeEngine::setState(ReelState* s) {
 		sourcePos = 0.0;
 	}
 	pendingSplice = currentSplice;
+	stepPending = true; // let go of the old reel's sound gently
 }
 
 void TapeEngine::reset() {
@@ -136,7 +149,8 @@ void TapeEngine::reset() {
 	reelFullTimer = 0.f;
 	lockedPrevPos = -1.0;
 	contFadeAge = 1e9;
-	lastSlideStart = -1.0;
+	seamSplice = -1;
+	slideDone = slide;
 	passLeft = 0.0;
 }
 
@@ -211,27 +225,63 @@ void TapeEngine::fireEosg() {
 	eosgTimer = EOSG_SECONDS;
 }
 
-TapeEngine::Voice* TapeEngine::allocVoice() {
-	for (auto& v : voices)
+float TapeEngine::voiceLevel(const Voice& v) const {
+	if (v.tail)
+		return (float) std::cos(0.5 * PI_D * std::min(1.0, v.age / v.fade));
+	if (v.hann)
+		return (float) (0.5 - 0.5 * std::cos(2.0 * PI_D * std::min(1.0, v.age / std::max(1e-4, v.duration))));
+	double w = 1.0;
+	if (v.age < v.fade)
+		w = std::sin(0.5 * PI_D * v.age / v.fade);
+	double remain = v.duration - v.age;
+	if (remain < v.fade)
+		w = std::min(w, std::sin(0.5 * PI_D * std::max(0.0, remain) / v.fade));
+	return (float) w;
+}
+
+// Fade a sounding gene out from the level it has now.
+void TapeEngine::releaseVoice(Voice& v) {
+	v.gain *= voiceLevel(v);
+	v.tail = true;
+	v.hann = false;
+	v.age = 0.0;
+	v.fade = v.duration = std::max(0.001, (double) fadeSeconds);
+}
+
+TapeEngine::Voice* TapeEngine::allocVoice(bool tail) {
+	if (!tail) {
+		// Enough genes already: the one closest to finishing makes room, but it
+		// fades out in a slot of its own instead of stopping dead.
+		int sounding = 0;
+		Voice* oldest = nullptr;
+		for (auto& v : voices) {
+			if (!v.active || v.tail)
+				continue;
+			sounding++;
+			if (!oldest || v.duration - v.age < oldest->duration - oldest->age)
+				oldest = &v;
+		}
+		if (sounding >= MAX_VOICES)
+			releaseVoice(*oldest);
+	}
+	Voice* faintest = nullptr;
+	float level = 1e9f;
+	for (auto& v : voices) {
 		if (!v.active)
 			return &v;
-	// Steal the voice closest to finishing.
-	Voice* best = nullptr;
-	double bestRemain = 1e30;
-	for (auto& v : voices) {
-		double remain = v.duration - v.age;
-		if (remain < bestRemain) {
-			bestRemain = remain;
-			best = &v;
+		float l = v.tail ? v.gain * voiceLevel(v) : 1e8f;
+		if (l < level) {
+			level = l;
+			faintest = &v;
 		}
 	}
-	return best;
+	return faintest;
 }
 
 TapeEngine::Voice* TapeEngine::spawnTail(double pos, double inc, int splice) {
 	if (!state || state->reel.lengthFrames <= 0)
 		return nullptr;
-	Voice* v = allocVoice();
+	Voice* v = allocVoice(true);
 	if (!v)
 		return nullptr;
 	*v = Voice();
@@ -239,6 +289,7 @@ TapeEngine::Voice* TapeEngine::spawnTail(double pos, double inc, int splice) {
 	v->tail = true;
 	v->pos = pos;
 	v->inc = inc;
+	v->loose = true;
 	v->fade = std::max(0.001, (double) fadeSeconds);
 	v->duration = v->fade;
 	v->spliceIndex = splice;
@@ -257,7 +308,8 @@ void TapeEngine::adoptPending(bool fade) {
 	state->splices.selected = currentSplice;
 	geneShift = 0;
 	sourcePos = spliceStart() + clamp01(slide) * spliceLength();
-	lastSlideStart = sourcePos;
+	slideDone = slide;
+	seamSplice = -1;
 	contFadeAge = 0.0;
 	launchTimer = 0.0;
 	fireEosg();
@@ -271,7 +323,8 @@ void TapeEngine::retrigger() {
 	outFadeTarget = 1.f;
 	geneShift = 0;
 	sourcePos = spliceStart() + clamp01(slide) * spliceLength();
-	lastSlideStart = sourcePos;
+	slideDone = slide;
+	seamSplice = -1;
 	passLeft = 0.0;
 	if (wild.now > 0.f && !recording) {
 		double len = std::max(1.0, (double) spliceLength());
@@ -292,7 +345,7 @@ void TapeEngine::launchGene(double geneSpan, float speed, const MorphState& ms) 
 	double len = (double) spliceLength();
 	if (len <= 0.0)
 		return;
-	Voice* v = allocVoice();
+	Voice* v = allocVoice(false);
 	if (!v)
 		return;
 	double duration = std::max(0.002, (double) geneSeconds());
@@ -343,7 +396,7 @@ void TapeEngine::launchStretchGrain(float speed, const MorphState& ms, double su
 	double len = (double) spliceLength();
 	if (len <= 0.0)
 		return;
-	Voice* v = allocVoice();
+	Voice* v = allocVoice(false);
 	if (!v)
 		return;
 	double span = geneSeconds() * REEL_RATE;
@@ -412,6 +465,8 @@ void TapeEngine::stopRecord() {
 	state->reel.dirty = true;
 	bumpGeneration();
 	if (recordNew) {
+		if (continuousPrev && playing)
+			fadeOutPlayhead(VariSpeedMap::knobToSpeed(vari, opt.vsop));
 		currentSplice = state->splices.clampIndex(recordSplice);
 		pendingSplice = currentSplice;
 		state->splices.selected = currentSplice;
@@ -421,7 +476,8 @@ void TapeEngine::stopRecord() {
 			shiftOffset = ((currentSplice - organizeBase) % count + count) % count;
 		geneShift = 0;
 		sourcePos = spliceStart() + clamp01(slide) * spliceLength();
-		lastSlideStart = sourcePos;
+		slideDone = slide;
+		seamSplice = -1;
 		contFadeAge = 0.0;
 		launchTimer = 0.0;
 	}
@@ -571,12 +627,14 @@ void TapeEngine::addMarker() {
 	markerEditEnd();
 	if (!added)
 		return;
+	softenEdit();
 	state->reel.dirty = true;
 	int count = state->splices.spliceCount();
 	// Playback carries on into the right-hand part of the split (option to keep left).
 	if (pos > s && pos < e && !opt.splitStaysLeft && continuousPrev) {
 		currentSplice = std::min(count - 1, currentSplice + 1);
 		state->splices.selected = currentSplice;
+		sourcePos = std::max(sourcePos, (double) pos);
 	}
 	pendingSplice = currentSplice;
 	if (organizeBase >= 0 && count > 0) {
@@ -593,6 +651,7 @@ void TapeEngine::deleteNextMarkerNow() {
 	state->splices.selected = currentSplice;
 	state->splices.deleteNextMarker();
 	markerEditEnd();
+	softenEdit();
 	state->reel.dirty = true;
 	currentSplice = state->splices.clampIndex(currentSplice);
 	pendingSplice = currentSplice;
@@ -780,15 +839,37 @@ void TapeEngine::renderContinuous(float speed, float& l, float& r) {
 	l = r = 0.f;
 	int s = spliceStart();
 	int e = spliceEnd();
-	if (e <= s || std::fabs(speed) < 1e-6f)
+	if (e <= s)
+		return;
+	const bool still = std::fabs(speed) < 1e-6f;
+	if (still != tapeStill) {
+		tapeStill = still; // a stopped tape is silent, but gets there gently
+		stepPending = true;
+	}
+	if (still)
 		return;
 	int length = state->reel.lengthFrames;
 	double F = std::max(2.0, std::min((double) fadeSeconds * REEL_RATE, 0.5 * (e - s)));
 	double pos = sourcePos;
 
-	bool changing = opt.omod == 0 && pendingSplice != currentSplice;
-	int ns = changing ? state->splices.spliceStart(pendingSplice, length) : s;
-	int ne = changing ? state->splices.spliceEnd(pendingSplice, length) : e;
+	// Settle where the loop goes next as its join begins. Organize may well move
+	// again before the join is over; that waits for the next one.
+	const int direction = speed > 0.f ? 1 : -1;
+	const double depth = F - (speed > 0.f ? e - pos : pos - s); // into the join
+	const bool joining = depth > 0.0;
+	if (seamSplice >= 0 && (!joining || direction != seamDirection)) {
+		seamSplice = -1; // turned round inside it
+		stepPending = true;
+	}
+	if (joining && seamSplice < 0) {
+		seamSplice = state->splices.clampIndex(opt.omod == 0 ? pendingSplice : currentSplice);
+		seamDirection = direction;
+		if (depth > 2.0 * std::fabs(speed) * reelRatio + 1.0)
+			stepPending = true; // landed in the middle of it
+	}
+	const int to = seamSplice >= 0 ? seamSplice : currentSplice;
+	int ns = state->splices.spliceStart(to, length);
+	int ne = state->splices.spliceEnd(to, length);
 
 	float al, ar;
 	pos += pmFrames;
@@ -822,10 +903,13 @@ void TapeEngine::renderContinuous(float speed, float& l, float& r) {
 void TapeEngine::fadeOutPlayhead(float speed) {
 	// Fade out exactly what is sounding. Close to the join that is two things:
 	// the end of this pass and the pre-roll of the next (see renderContinuous).
+	if (contFadeAge <= 0.0)
+		return; // it has only just moved here: nothing has sounded yet
 	const double inc = speed * reelRatio;
 	const double s = spliceStart(), e = spliceEnd();
 	const double F = std::max(2.0, std::min((double) fadeSeconds * REEL_RATE, 0.5 * (e - s)));
-	const double rem = std::max(0.0, speed >= 0.f ? e - sourcePos : sourcePos - s);
+	const bool inside = sourcePos >= s && sourcePos < e;
+	const double rem = !inside ? F : std::max(0.0, speed >= 0.f ? e - sourcePos : sourcePos - s);
 	// The playhead may itself still be fading in.
 	const float level = contFadeAge < fadeSeconds ? std::sin(0.5f * PI_F * (float) (contFadeAge / std::max(1e-4f, fadeSeconds))) : 1.f;
 	Voice* end = spawnTail(sourcePos, inc, currentSplice);
@@ -836,20 +920,101 @@ void TapeEngine::fadeOutPlayhead(float speed) {
 		end->gain = level * std::cos(0.5f * PI_F * w);
 		// It must be gone before it reaches the edge.
 		end->fade = end->duration = std::max(1e-4, std::min(end->fade, rem / (std::fabs(inc) * sampleRate)));
-		const double pre = speed >= 0.f ? (s >= F ? s - rem : s + F - rem)
-		                                : (e + F <= state->reel.lengthFrames ? e + rem : e - F + rem);
+		const int length = state->reel.lengthFrames;
+		const int to = seamSplice >= 0 ? seamSplice : currentSplice;
+		const double ns = state->splices.spliceStart(to, length), ne = state->splices.spliceEnd(to, length);
+		const double pre = speed >= 0.f ? (ns >= F ? ns - rem : ns + F - rem)
+		                                : (ne + F <= length ? ne + rem : ne - F + rem);
 		Voice* next = spawnTail(pre, inc, currentSplice);
-		if (next) {
+		if (next)
 			next->gain = level * std::sin(0.5f * PI_F * w);
-			next->loose = true;
-		}
 	}
 }
 
 void TapeEngine::moveContinuous(double pos, float speed) {
 	fadeOutPlayhead(speed);
 	sourcePos = pos;
+	seamSplice = -1;
 	contFadeAge = 0.0;
+}
+
+void TapeEngine::followSlide(float target, float speed) {
+	// The playhead keeps its distance from the Slide point. It moves in hops, each
+	// one crossfaded, so neither a stepped CV nor a turning knob clicks or whines.
+	const double s = spliceStart(), len = spliceLength();
+	const double behind = (double) (target - slideDone) * len;
+	if (len <= 1.0 || std::fabs(behind) <= std::min(SLIDE_HOP_FRAMES, 0.05 * len))
+		return;
+	double pos = std::fmod(sourcePos - s + behind, len);
+	if (pos < 0.0)
+		pos += len;
+	if (playing) {
+		if (contFadeAge < std::max(SLIDE_HOP_SECONDS, (double) fadeSeconds))
+			return;
+		moveContinuous(s + pos, speed);
+	}
+	else {
+		sourcePos = s + pos;
+	}
+	slide = slideDone = target;
+}
+
+void TapeEngine::softenEdit() {
+	// The splices have just changed under the playhead and the genes.
+	for (auto& v : voices)
+		v.loose = true; // sounding genes play straight on
+	seamSplice = -1;
+	stepPending = true;
+}
+
+void TapeEngine::readVoice(Voice& v, float& l, float& r) {
+	const double pos = v.pos + pmFrames;
+	state->reel.readFrameCubic(pos, l, r);
+	if (v.loose)
+		return;
+	// A gene that runs round its splice crossfades over the join.
+	const int length = state->reel.lengthFrames;
+	const double s = state->splices.spliceStart(v.spliceIndex, length);
+	const double e = state->splices.spliceEnd(v.spliceIndex, length);
+	const double len = e - s;
+	if (len <= 2.0)
+		return;
+	const double F = std::max(1.0, std::min((double) fadeSeconds * REEL_RATE, 0.5 * len));
+	const bool atEnd = v.pos > e - F && (v.inc > 0.0 || v.joined);
+	const bool atStart = v.pos < s + F && (v.inc < 0.0 || v.joined);
+	if ((atEnd || atStart) && !v.joined) {
+		v.joined = true; // and so it stays, even if the tape turns round here
+		const double depth = F - (atEnd ? e - v.pos : v.pos - s);
+		if (v.age > 0.0 && depth > 2.0 * std::fabs(v.inc) + 1.0)
+			stepPending = true; // turned round in the middle of it
+	}
+	double w, other;
+	if (s >= F) { // with what leads up to the start
+		if (!atEnd)
+			return;
+		w = (v.pos - (e - F)) / F;
+		other = pos - len;
+	}
+	else if (e + F <= length) { // with what follows the end
+		if (!atStart)
+			return;
+		w = 1.0 - (v.pos - s) / F;
+		other = pos + len;
+	}
+	else { // the splice is the whole reel: down to silence and up again
+		if (!atEnd && !atStart)
+			return;
+		const float g = std::sin(0.5f * PI_F * (float) clamp01((float) ((atEnd ? e - v.pos : v.pos - s) / F)));
+		l *= g;
+		r *= g;
+		return;
+	}
+	float bl, br;
+	state->reel.readFrameCubic(other, bl, br);
+	const float a = 0.5f * PI_F * clamp01((float) w);
+	const float ga = std::cos(a), gb = std::sin(a);
+	l = l * ga + bl * gb;
+	r = r * ga + br * gb;
 }
 
 void TapeEngine::wildPass(bool wrapped, float speed) {
@@ -894,6 +1059,18 @@ void TapeEngine::wildPass(bool wrapped, float speed) {
 		moveContinuous(pos, speed);
 }
 
+void TapeEngine::adoptSeam() {
+	// Over the join and into the splice it was crossfading towards.
+	if (seamSplice < 0)
+		stepPending = true; // too fast for the crossfade
+	const int to = state->splices.clampIndex(seamSplice >= 0 ? seamSplice : opt.omod == 0 ? pendingSplice : currentSplice);
+	seamSplice = -1;
+	if (to != currentSplice) {
+		currentSplice = to;
+		state->splices.selected = currentSplice;
+	}
+}
+
 bool TapeEngine::advanceContinuous(float speed, bool playHigh) {
 	(void) playHigh;
 	int s = spliceStart();
@@ -907,11 +1084,7 @@ bool TapeEngine::advanceContinuous(float speed, bool playHigh) {
 	if (next >= e) {
 		double over = next - e;
 		bool stop = stopPending;
-		if (opt.omod == 0 && pendingSplice != currentSplice) {
-			pendingSplice = state->splices.clampIndex(pendingSplice);
-			currentSplice = pendingSplice;
-			state->splices.selected = currentSplice;
-		}
+		adoptSeam();
 		int s2 = spliceStart();
 		int e2 = spliceEnd();
 		double len2 = std::max(1, e2 - s2);
@@ -933,11 +1106,7 @@ bool TapeEngine::advanceContinuous(float speed, bool playHigh) {
 	else if (next < s) {
 		double under = s - next;
 		bool stop = stopPending;
-		if (opt.omod == 0 && pendingSplice != currentSplice) {
-			pendingSplice = state->splices.clampIndex(pendingSplice);
-			currentSplice = pendingSplice;
-			state->splices.selected = currentSplice;
-		}
+		adoptSeam();
 		int s2 = spliceStart();
 		int e2 = spliceEnd();
 		double len2 = std::max(1, e2 - s2);
@@ -1045,13 +1214,18 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 		shiftSpliceTimer += sampleTime;
 		if (shiftSpliceTimer >= 3.f && !shiftSpliceAllDone && !editsBlocked) {
 			shiftSpliceAllDone = true;
+			if (continuousPrev && playing)
+				fadeOutPlayhead(VariSpeedMap::knobToSpeed(vari, opt.vsop));
 			markerEditBegin();
 			state->splices.deleteAllMarkers();
 			markerEditEnd();
+			softenEdit();
 			state->reel.dirty = true;
 			currentSplice = pendingSplice = 0;
 			organizeBase = -1;
 			sourcePos = spliceStart() + clamp01(slide) * spliceLength();
+			slideDone = slide;
+			contFadeAge = 0.0;
 			launchTimer = 0.0;
 		}
 	}
@@ -1178,20 +1352,15 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 		if (continuous) {
 			if (!continuousPrev) {
 				sourcePos = s + clamp01(slide) * len;
-				lastSlideStart = sourcePos;
+				slideDone = slide;
+				seamSplice = -1;
 				contFadeAge = 0.0;
 				passLeft = 0.0;
 				passWrapped = false;
 			}
-			double slideStart = s + clamp01(slide) * len;
-			if (lastSlideStart >= 0.0 && std::fabs(slideStart - lastSlideStart) > 0.5) {
-				sourcePos += slideStart - lastSlideStart;
-				while (sourcePos >= e)
-					sourcePos -= len;
-				while (sourcePos < s)
-					sourcePos += len;
+			else {
+				followSlide(slideTarget, speed);
 			}
-			lastSlideStart = slideStart;
 			if (playing) {
 				wildPass(passWrapped, speed);
 				float cl, cr;
@@ -1271,7 +1440,10 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 						launchTimer = spacingNow;
 					for (auto& v : voices) {
 						if (v.active && !v.tail && v.duration - v.age > durNow + v.fade) {
-							v.duration = v.age + v.fade;
+							if (v.hann)
+								releaseVoice(v);
+							else
+								v.duration = v.age + v.fade;
 							launchTimer = 0.0; // the next gene crossfades with the cut one
 						}
 					}
@@ -1301,24 +1473,9 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 				continue;
 			}
 			v.inc = v.tail ? v.inc : speed * v.ratio * reelRatio;
-			double w;
-			if (v.tail) {
-				w = std::cos(0.5 * PI_D * std::min(1.0, v.age / v.fade));
-			}
-			else if (v.hann) {
-				w = 0.5 - 0.5 * std::cos(2.0 * PI_D * std::min(1.0, v.age / std::max(1e-4, v.duration)));
-			}
-			else {
-				w = 1.0;
-				if (v.age < v.fade)
-					w = std::sin(0.5 * PI_D * v.age / v.fade);
-				double remain = v.duration - v.age;
-				if (remain < v.fade)
-					w = std::min(w, std::sin(0.5 * PI_D * std::max(0.0, remain) / v.fade));
-			}
 			float pl = 0.f, pr = 0.f;
-			state->reel.readFrameCubic(v.pos + pmFrames, pl, pr);
-			float g = (float) w * v.gain;
+			readVoice(v, pl, pr);
+			float g = voiceLevel(v) * v.gain;
 			loopL += pl * g * v.gl;
 			loopR += pr * g * v.gr;
 			if (!v.tail)
@@ -1334,10 +1491,14 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 			int ve = state->splices.spliceEnd(v.spliceIndex, state->reel.lengthFrames);
 			double vlen = (double) std::max(0, ve - vs);
 			if (vlen > 0.0 && !v.loose) {
-				while (v.pos < (double) vs)
+				while (v.pos < (double) vs) {
 					v.pos += vlen;
-				while (v.pos >= (double) ve)
+					v.joined = true;
+				}
+				while (v.pos >= (double) ve) {
 					v.pos -= vlen;
+					v.joined = true;
+				}
 			}
 		}
 		status.activeVoices = active;
@@ -1350,12 +1511,27 @@ void TapeEngine::process(TapeControls& c, const TapeIO& in, TapeIO& out, float s
 		}
 	}
 	continuousPrev = continuous && state->reel.lengthFrames > 0;
+	// An edit can still leave a step: ease from the last sample into the new sound.
+	if (stepPending) {
+		stepPending = false;
+		stepL = loopPrevL - loopL;
+		stepR = loopPrevR - loopR;
+		stepAge = 0.f;
+	}
+	if (stepAge < fadeSeconds) {
+		const float w = 0.5f + 0.5f * std::cos(PI_F * stepAge / fadeSeconds);
+		loopL += stepL * w;
+		loopR += stepR * w;
+		stepAge += sampleTime;
+	}
+	loopPrevL = loopL;
+	loopPrevR = loopR;
 	heard += (loopL - heard) * std::min(1.f, sampleTime / WILD_MEMORY_SECONDS);
 
 	loopL *= outFade;
 	loopR *= outFade;
-	loopL = std::max(-2.f, std::min(2.f, loopL));
-	loopR = std::max(-2.f, std::min(2.f, loopR));
+	loopL = softLimit(loopL);
+	loopR = softLimit(loopR);
 
 	// Input: gain, AC coupling.
 	float gain = std::pow(10.f, c.inputGainDb / 20.f);

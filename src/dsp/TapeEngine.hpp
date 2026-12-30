@@ -123,7 +123,8 @@ struct TapeStatus {
 
 /** Owns the tape transport and gene scheduler. No allocations in process(). */
 struct TapeEngine {
-	static constexpr int MAX_VOICES = 6;
+	static constexpr int MAX_VOICES = 6;  // genes sounding at once
+	static constexpr int VOICE_SLOTS = 16; // those, and the ones fading out
 	static constexpr int MAX_AUDIBLE = 4;
 	enum HeavyType { HEAVY_NONE = 0, HEAVY_DELETE_SPLICE_AUDIO = 1, HEAVY_CLEAR_REEL = 2 };
 
@@ -159,7 +160,6 @@ struct TapeEngine {
 	float outFade = 1.f;       // global output fade (stop/momentary)
 	float outFadeTarget = 1.f;
 	double contFadeAge = 1e9;  // fade-in of the continuous playhead after a jump (s)
-	double lastSlideStart = -1.0;
 	bool continuousPrev = false;
 
 	// Clock.
@@ -209,6 +209,14 @@ struct TapeEngine {
 	double recPhase = 0.0;
 	double lockedPrevPos = -1.0;
 	double wrapLanding = 0.0;
+	int seamSplice = -1;       // the splice the running join crossfades into
+	int seamDirection = 0;
+	bool tapeStill = false;
+	float slideDone = 0.f;     // the Slide the playhead has already followed
+	// Whatever is left of a step the crossfades could not foresee (an edit).
+	bool stepPending = false;
+	float stepL = 0.f, stepR = 0.f, stepAge = 1e9f;
+	float loopPrevL = 0.f, loopPrevR = 0.f;
 	double pmFrames = 0.0;
 	bool inputOnlyNow = false;
 	float reelFullTimer = 0.f;
@@ -268,8 +276,9 @@ struct TapeEngine {
 		bool tail = false;   // fade-out-only continuation voice (seamless jumps)
 		bool loose = false;  // a tail that may run across its splice's edges
 		bool wait = false;   // starts on the next sample: this one has already been played
+		bool joined = false; // has reached the join of its splice
 	};
-	std::array<Voice, MAX_VOICES> voices;
+	std::array<Voice, VOICE_SLOTS> voices;
 
 	EnvelopeFollower follower;
 
@@ -292,7 +301,13 @@ struct TapeEngine {
 
 private:
 	float rand01();
-	Voice* allocVoice();
+	Voice* allocVoice(bool tail);
+	float voiceLevel(const Voice& v) const;
+	void releaseVoice(Voice& v);
+	void readVoice(Voice& v, float& l, float& r);
+	void softenEdit();
+	void followSlide(float target, float speed);
+	void adoptSeam();
 	Voice* spawnTail(double pos, double inc, int splice);
 	void launchGene(double geneSpan, float speed, const struct MorphState& ms);
 	void launchStretchGrain(float speed, const struct MorphState& ms, double subSeconds);

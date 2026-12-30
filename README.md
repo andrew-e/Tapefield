@@ -2,7 +2,9 @@
 
 Release 1.0.0. The Rack manifest is `2.0.0` because Rack 2 requires a 2.x plugin version.
 
-A VCV Rack plugin of seven instruments for tape, microsound, spatial texture, random voltages, spectral synthesis, stereo filtering and signal routing.
+A VCV Rack plugin of six instruments for tape, microsound, spatial texture, random voltages, stereo filtering and signal routing.
+
+The code for this plugin was written with AI assistance.
 
 ## Modules
 
@@ -10,11 +12,10 @@ A VCV Rack plugin of seven instruments for tape, microsound, spatial texture, ra
 - **Plexweave** — stereo feedback-network texturizer. One control, Weave, morphs the same network from a dense reverb through clustered echoes to a single repeat.
 - **Wobbleweave** — chaotic random-voltage system. A clock, sample-and-hold, lag, phase-locked oscillator and burst generator that feed each other, with three CV outputs, two gate outputs and three audio outputs.
 - **Mimeoweave** — stereo multi-zone repeater. One long delay memory read through eight nested Zones, with a morphing Color filter, Smear diffusion, Hold, Flip, Skew, Ping Pong and tempo sync.
-- **Spectraweave** — dual spectral oscillator. Two sides resynthesise live audio or play stored arrays of up to 1024 spectra as 128 harmonics, with odd/even outputs, Partials, an FM bus, Follow/Sync and four modes (Live, Array, Noise, Chaos).
 - **Quadfilterweave** — four-core stereo multimode filter. LP, BP, HP and peak-pass pairs, shared Frequency and Resonance with negative resonance, independent Spread L/R, a pre-filter exponential VCA, two accent inputs, and mono/stereo normalling.
 - **Jumbleweave** — six-input, six-output router. Rotate shifts every input along the outputs; Blend spreads each signal into its neighbours; a 36-VCA matrix routes audio, CV, gates and clocks, polyphonically.
 
-Each module has a manual in [`docs/`](docs).
+The full manual, with every control, jack and menu option, is [`docs/Tapefield-Manual.pdf`](docs/Tapefield-Manual.pdf). Each module also has its own page in [`docs/`](docs).
 
 ### Wild
 
@@ -55,18 +56,6 @@ Every module has a **Wild** knob with a CV input. It lets the module take decisi
 - Move Zone while listening: short Zones are comb, flanger and plucked-string territory; long Zones bring back old material.
 - Press Hold to freeze, Flip to reverse, and Skew while turning Rate to split the stereo repeat times. Hold Skew for Ping Pong.
 - Patch a clock into Tempo for crossfaded, rhythmic Rate divisions.
-
-### Spectraweave
-
-- Both sides start in Array mode with Partials, Focus and Slide at their defaults. Patch **Sine A** and **Odd A** to your mixer and sweep **Slide**.
-- Patch a sound into **In A**, press **Mode A** until its light goes off (Live mode), and tune **Slide** near the input's fundamental for vocoder-like resynthesis.
-- Hold **Shift A** and press **Mode A** to capture an array from the input. Switch back to Array mode to play it.
-- Hold **Shift A** and tap **Shift B** to move Side A to its next array slot. Hold both Shifts for two seconds to clear the slot.
-- Press **Follow** to make Side B track Side A; press again for Sync. The **Interval** light shows consonant ratios.
-- Turn **Partials** down for a timbral gate; patch an envelope into Partials CV for articulation.
-- Try the four modes: Live (resynthesis), Array (stored spectra), Noise (sines with noise sidebands) and Chaos (coupled sine pairs).
-- In Array mode, hold **Shift** for two seconds to use Focus as a fine position instead of spectral contrast.
-- In Array, Noise or Chaos mode, hold **Shift** and press **Mode** for low-frequency operation.
 
 ### Quadfilterweave
 
@@ -118,9 +107,8 @@ Developer notes on the architecture and on the calibration constants are in [`de
 
 ## Notes
 
-- Polyphony: Jumbleweave routes polyphonic cables channel by channel. The other modules are stereo or dual-mono: polyphonic audio inputs are summed, and CV, V/oct and gate inputs use the first channel.
+- Polyphony: Jumbleweave routes polyphonic cables channel by channel. The other modules are stereo: polyphonic audio inputs are summed, and CV, V/oct and gate inputs use the first channel.
 - Reelweave's reel is fixed at 48 kHz; other sample rates are converted on load and on playback.
-- Spectraweave's captured arrays are saved with the patch. A shared library folder, `Rack2/Spectraweave/`, seeds new instances and lets you move arrays between patches.
 - Many tapers and filter curves are calibrated by ear and by measurement. The constants that set them are collected in [`dev/calibration.md`](dev/calibration.md).
 
 ## License

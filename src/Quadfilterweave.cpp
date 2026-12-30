@@ -3,48 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ReadoutQuantity.hpp"
 #include "plugin.hpp"
 #include "ui/QuadfilterweaveWidget.hpp"
 
 namespace tapefield {
 
 namespace {
-struct LevelQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		Quadfilterweave* m = dynamic_cast<Quadfilterweave*>(module);
-		if (m && m->inputs[Quadfilterweave::LEVEL_CV_INPUT].isConnected())
-			return string::f("CV x %.0f%%", getValue() * 100.f);
-		float g = QuadPeakEngine::levelGainFor(getValue(), 0.f, false);
-		if (g <= 1e-4f)
-			return "-inf dB";
-		return string::f("%+.1f dB", 20.f * std::log10(g));
-	}
-};
-
-struct QQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		float k = QuadPeakEngine::dampingForQ(getValue());
-		float v = getValue();
-		if (std::fabs(v - QuadPeakEngine::Q_ZERO) < 0.005f)
-			return "zero (Q 0.71)";
-		if (v < QuadPeakEngine::Q_ZERO)
-			return string::f("negative (Q %.2f)", 1.f / k);
-		return string::f("Q %.1f", 1.f / k);
-	}
-};
-
-struct SpreadQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		return string::f("+/-%.2f oct", getValue() * QuadPeakEngine::MAX_SPREAD_OCT);
-	}
-};
-
-// Version 1 Q and Level tapers, kept to migrate older patches.
-float legacyDamping(float q) {
-	float k = 1.41421356f * std::pow(2.f, -(q - 0.25f) * 11.f);
-	return std::max(0.02f, std::min(12.f, k));
-}
-
+// The tapers turned round: knob positions for a damping and for a gain.
 float qForDamping(float k) {
 	const float qz = QuadPeakEngine::Q_ZERO;
 	if (k >= QuadPeakEngine::K_ZERO)
@@ -56,6 +22,66 @@ float levelForGain(float g) {
 	const float c = QuadPeakEngine::LEVEL_CURVE;
 	float full = std::pow(2.f, c * QuadPeakEngine::LEVEL_UNITY) - 1.f;
 	return std::log2(1.f + std::max(0.f, g) * full) / c;
+}
+
+struct LevelQuantity : ReadoutQuantity {
+	bool scalesCv() {
+		Quadfilterweave* m = dynamic_cast<Quadfilterweave*>(module);
+		return m && m->inputs[Quadfilterweave::LEVEL_CV_INPUT].isConnected();
+	}
+	float shown(float knob) override {
+		if (scalesCv())
+			return knob * 100.f;
+		const float g = QuadPeakEngine::levelGainFor(knob, 0.f, false);
+		return g <= 1e-4f ? -INFINITY : 20.f * std::log10(g);
+	}
+	float knobFor(float number) override {
+		return scalesCv() ? number / 100.f : levelForGain(std::pow(10.f, number / 20.f));
+	}
+	std::string format(float number) override {
+		return string::f(scalesCv() ? "%.0f" : "%+.1f", number);
+	}
+	std::string words() override {
+		return scalesCv() ? "% of the CV" : " dB";
+	}
+};
+
+struct QQuantity : ReadoutQuantity {
+	float shown(float knob) override {
+		return 1.f / QuadPeakEngine::dampingForQ(knob);
+	}
+	float knobFor(float q) override {
+		if (std::fabs(q * QuadPeakEngine::K_ZERO - 1.f) < 0.01f)
+			return QuadPeakEngine::Q_ZERO;
+		return q > 0.f ? qForDamping(1.f / q) : 0.f;
+	}
+	std::string words() override {
+		const float v = getValue();
+		if (std::fabs(v - QuadPeakEngine::Q_ZERO) < 0.005f)
+			return " Q (zero)";
+		return v < QuadPeakEngine::Q_ZERO ? " Q (negative)" : " Q";
+	}
+	float knobForWord(const std::string& text) override {
+		return has(text, "zero") ? QuadPeakEngine::Q_ZERO : NAN;
+	}
+};
+
+struct SpreadQuantity : ReadoutQuantity {
+	float shown(float knob) override {
+		return knob * QuadPeakEngine::MAX_SPREAD_OCT;
+	}
+	float knobFor(float octaves) override {
+		return std::fabs(octaves) / QuadPeakEngine::MAX_SPREAD_OCT;
+	}
+	std::string words() override {
+		return " oct either way";
+	}
+};
+
+// Version 1 Q and Level tapers, kept to migrate older patches.
+float legacyDamping(float q) {
+	float k = 1.41421356f * std::pow(2.f, -(q - 0.25f) * 11.f);
+	return std::max(0.02f, std::min(12.f, k));
 }
 } // namespace
 

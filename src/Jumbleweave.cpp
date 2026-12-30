@@ -2,20 +2,33 @@
 
 #include <algorithm>
 
+#include "ReadoutQuantity.hpp"
 #include "plugin.hpp"
 #include "ui/JumbleweaveWidget.hpp"
 
 namespace tapefield {
 
 namespace {
-struct RotateQuantity : ParamQuantity {
-	std::string getDisplayValueString() override {
-		float k = getValue() * (float) (RouterEngine::MAX_SHIFT + 1);
-		if (std::fabs(k) >= (float) RouterEngine::MAX_SHIFT + 0.75f)
-			return "Off";
-		if (std::fabs(k) < 0.005f)
-			return "1 to 1";
-		return string::f("%+.2f steps", k);
+struct RotateQuantity : ReadoutQuantity {
+	float shown(float knob) override {
+		return knob * (float) (RouterEngine::MAX_SHIFT + 1);
+	}
+	float knobFor(float steps) override {
+		return steps / (float) (RouterEngine::MAX_SHIFT + 1);
+	}
+	std::string format(float steps) override {
+		return string::f("%+.2f", steps);
+	}
+	std::string words() override {
+		const float k = std::fabs(shown(getValue()));
+		if (k >= (float) RouterEngine::MAX_SHIFT + 0.75f)
+			return " steps (off)";
+		return k < 0.005f ? " steps (1 to 1)" : " steps";
+	}
+	float knobForWord(const std::string& text) override {
+		if (text == "1 to 1")
+			return 0.f;
+		return text == "off" ? 1.f : NAN;
 	}
 };
 } // namespace

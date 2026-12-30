@@ -100,7 +100,7 @@ static void testMaps() {
 
 static void testWav(const ReelBuffer& r, const SpliceMap& s) {
 	std::string err;
-	std::string path = "/tmp/reelweave-test.wav";
+	std::string path = "build-test-reel.wav";
 	CHECK(saveWavReel(path, r, s, err));
 	WavReelData d;
 	CHECK(loadWavReel(path, d, err));
@@ -141,6 +141,7 @@ static void testWav(const ReelBuffer& r, const SpliceMap& s) {
 	SpliceMap restored;
 	restored.setMarkers(d.cueFrames.data(), (int) d.cueFrames.size(), d.frames);
 	CHECK(restored.markerCount == 2);
+	std::remove(path.c_str());
 }
 
 static void testEngine() {
@@ -891,6 +892,115 @@ static void testWild() {
 	CHECK(jumps1 == 0);
 }
 
+// Whatever moves the playhead or a gene, the sound fades across. The reel is one
+// steady tone cut at odd places, so a bare jump shows as a step.
+static float worstStep(int move, bool genes, bool reverse, uint32_t seed) {
+	const int L = 48000 * 6, COUNT = 12;
+	std::unique_ptr<ReelState> st(new ReelState());
+	st->reel.allocate();
+	st->reel.lengthFrames = L;
+	for (int i = 0; i < L; ++i) {
+		float* f = st->reel.frame(i);
+		f[0] = f[1] = 0.5f * std::cos(2.f * 3.14159265f * 200.f * (i % 48000) / 48000.f);
+	}
+	for (int k = 1; k < COUNT; ++k)
+		st->splices.addMarker(k * (L / COUNT) + 37 * k, L, 1);
+	for (int k = 0; k < COUNT; ++k)
+		st->splices.addMarker(k * (L / COUNT) + 7000 + 613 * k, L, 1);
+	TapeEngine e;
+	e.setHostRate(48000.f);
+	e.setState(st.get());
+	TapeControls c;
+	c.variSpeed = reverse ? 0.249f : VariSpeedMap::unityForward();
+	c.sos = 1.f;
+	c.gene = genes ? 0.35f : 0.f;
+	c.morph = genes ? 0.55f : MorphMap::seamless();
+	c.playConnected = true;
+	c.playGate = true;
+	c.wild = move == 5 ? 0.7f : 0.f;
+	e.opt.pmod = 2;
+	e.opt.omod = move == 1 ? 1 : 0;
+	uint32_t r = seed;
+	auto rnd = [&]() {
+		r = r * 1664525u + 1013904223u;
+		return (r >> 8) / 16777216.f;
+	};
+	TapeIO in, out;
+	float prev = 0.f, worst = 0.f;
+	int next = 6000;
+	for (int i = 0; i < 48000 * 12; ++i) {
+		if (i == next) {
+			next += 900 + (int) (rnd() * 9000.f);
+			switch (move) {
+				case 0: // Organize, taken at the end of a pass or a gene
+				case 1: // Organize, taken at once
+					c.organize = rnd();
+					break;
+				case 2: // Play triggers with new splices
+				case 5: // ...and with Wild
+					c.organize = rnd();
+					c.playGate = false;
+					break;
+				case 3: // a stepped Slide
+					c.slide = rnd();
+					break;
+				case 4: // turning round
+					c.variSpeed = c.variSpeed > 0.5f ? 0.249f : VariSpeedMap::unityForward();
+					break;
+				case 6: // markers dropped and pulled while it plays
+					c.spliceGate = true;
+					c.shiftButton = rnd() < 0.5f;
+					break;
+				case 7: // between whole splices and genes of every size
+					c.gene = rnd() < 0.4f ? 0.f : rnd();
+					break;
+			}
+		}
+		e.process(c, in, out, 1.f / 48000.f);
+		c.playGate = true;
+		c.spliceGate = false;
+		if (i > 5000)
+			worst = std::max(worst, std::fabs(out.audioL - prev));
+		prev = out.audioL;
+	}
+	return worst;
+}
+
+// What the knobs show can be typed back.
+static void testKnobReadouts() {
+	for (int mode = 0; mode < 3; ++mode) {
+		for (int i = 0; i <= 200; ++i) {
+			const float speed = VariSpeedMap::knobToSpeed(i / 200.f, mode);
+			CHECK(std::fabs(VariSpeedMap::knobToSpeed(VariSpeedMap::speedToKnob(speed, mode), mode) - speed) < 1e-4f);
+		}
+		CHECK(VariSpeedMap::knobToSpeed(VariSpeedMap::speedToKnob(0.f, mode), mode) == 0.f);
+		CHECK(VariSpeedMap::speedToKnob(99.f, mode) > 0.9999f);
+	}
+	CHECK(VariSpeedMap::speedToKnob(1.f) == VariSpeedMap::unityForward());
+	CHECK(VariSpeedMap::speedToKnob(-1.f) == VariSpeedMap::unityReverse());
+	CHECK(VariSpeedMap::speedToKnob(-99.f) < 0.0001f);
+	CHECK(VariSpeedMap::speedToKnob(-1.f, 2) == 0.f);
+	for (int i = 0; i <= 200; ++i) {
+		const float n = MorphMap::density(i / 200.f);
+		CHECK(std::fabs(MorphMap::density(MorphMap::knobForDensity(n)) - n) < 0.006f);
+	}
+	CHECK(MorphMap::knobForDensity(1.f) == MorphMap::seamless());
+}
+
+static void testJumpsFade() {
+	for (int move = 0; move < 8; ++move)
+		for (int genes = 0; genes < 2; ++genes)
+			for (int reverse = 0; reverse < 2; ++reverse)
+				for (uint32_t seed = 1; seed < 4; ++seed) {
+					float w = worstStep(move, genes, reverse, seed * 7919u);
+					if (std::getenv("SHOW"))
+						std::printf("move %d genes %d reverse %d seed %u: %.4f\n", move, genes, reverse, seed, w);
+					// The tone itself moves 0.013 a sample; genes add up, and the
+					// tiniest of them are mostly fade.
+					CHECK(w < (move == 7 ? 0.12f : genes ? 0.06f : 0.045f));
+				}
+}
+
 // Play stops, starts and restarts a looping splice without clicks, in either
 // direction and wherever the restart lands.
 static void testPlayIsClean() {
@@ -962,6 +1072,8 @@ int main() {
 	testRsop();
 	testWild();
 	testPlayIsClean();
+	testJumpsFade();
+	testKnobReadouts();
 
 	if (failures) {
 		std::cerr << failures << " test(s) failed\n";

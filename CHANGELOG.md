@@ -7,12 +7,25 @@
   - Plexweave: strong hits deal out the path lengths again and stretch the space.
   - Wobbleweave: Wobble CV bends the internal clock.
   - Mimeoweave: a repeat may come back at another multiple of the repeat time.
-  - Spectraweave: new notes and clocks move the Even harmonics and Slide; in Chaos mode the two pairs jump between intervals.
   - Quadfilterweave: accents or strong hits throw the peaks, which hunt for energy and drift back.
   - Jumbleweave: strong hits swap outputs.
+- The Jumbleweave and Quadfilterweave Playground patches can now be opened; they were packed in a way Rack could not read.
+- Reelweave: no more clicks when playback moves. Every jump now fades out and in across the **Seam crossfade** time (4 ms): a new splice at the end of a loop, a gene that runs round its splice, a gene that makes room for a new one, Slide, turning round, stopping the tape, and splice markers dropped or removed while it plays.
+- Reelweave: a new splice taken at the end of a loop now starts at its beginning. It used to start somewhere inside it.
+- Reelweave: Slide moves a looping splice in short crossfaded hops at the same pitch, and also follows slow CV, which it used to ignore.
+- Reelweave: many overlapping genes that add up to more than 8 V are rounded off instead of clipped at 10 V.
+- New panel layouts for Mimeoweave, Plexweave, Quadfilterweave and Jumbleweave: every CV and gate input now sits beside the control it moves, with its amount knob between them. Cables in saved patches stay connected.
+- The modules now share a layout. In is at the top left, Level or Mix with its CV is next to it, and Out is at the top right, all at the same height. The screen comes below that, and then everything else.
+  - Mimeoweave: In, Mix and Out are at the top, and the Zone knob is beside the zone display.
+  - Plexweave: In, Level, Mix and Out are above the screen. Send and CV Out are together, lower down.
+  - Reelweave: In, S.O.S. and Out are above the tape. The Rec, Splice and Shift gate inputs are under their buttons.
+  - Quadfilterweave: In and Level are at the top, in line with the LP outputs. The other outputs stay in pairs down the right side.
+  - Jumbleweave: each knob comes first, then its amount, then its CV, as on the other modules.
+- Typing a value into a knob's right-click field now works on every knob, in the units the knob shows. It used to fail on knobs with words in their readout: Reelweave's Vari-Speed, Morph and Organize; Mimeoweave's Zone and Rate; Quadfilterweave's Level, Resonance and Spread; and Jumbleweave's Rotate. On those knobs you can also type a unit (`-12 st`, `0.75 s`, `2k`), `stop`, `reverse`, `seamless` or `off` where they apply, or a percentage of the knob's travel (`50%`).
+- Reelweave: Organize CV has an amount knob. It starts at 100 %, which is how the input always worked, so older patches sound the same.
+- Mimeoweave: Color no longer makes the repeats howl. Around noon and near fully clockwise its filter used to raise high frequencies on every repeat, so they built up into a whistle at 3 to 4 kHz or 9 kHz with Repeats as low as 11:00. Now nothing builds up before Repeats reaches about 2:00, at any Color. **Patches with Color in those areas sound softer and their repeats fade sooner.**
 - New modules and **Initialize** start with Wild at 25 %. Patches and presets saved before this version load with Wild at zero and sound the same. The Init presets have Wild at 25 %.
-- Reelweave: Clock and Play have moved to the centre column to make room for Wild. The labels above the large knobs are no longer partly covered.
-- Spectraweave: Follow and the Interval light have moved to make room for Wild.
+- Reelweave: Clock and Play are in the centre column. The labels above the large knobs are no longer partly covered.
 - Jumbleweave: **Reset routing (1 to 1)** also sets Wild to zero.
 - Reelweave: fixed clicks with Play while the whole splice is looping: one when it stops, one when it starts again, and one when a restart lands on the join of the loop.
 - Plexweave: the network drawing and the level meters no longer run past the bottom of the screen.
@@ -24,14 +37,12 @@ manifest is `2.0.0` while the product release is called 1.0.0. The previous
 3.0.0 manifest was rejected by Rack 2.6 with "Plugin version does not match Rack
 ABI version".
 
-- Added Spectraweave, a dual spectral oscillator: two sides that resynthesise live audio (Live) or play stored arrays of up to 1024 spectra (Array) as 128 band-limited harmonics, plus Noise and Chaos modes; odd/even outputs, Partials, an FM bus, Follow and band-limited Sync, an Interval light, Sub/CV sources (envelope follower, sub oscillator, random and LFOs) and low-frequency operation. 32 HP.
-- Spectraweave saves captured arrays with the patch, as 128-channel float WAVs in its patch storage. A shared library folder (`Rack2/Spectraweave/`) seeds new instances, and the context menu copies arrays to and from it.
 - Added Quadfilterweave, a four-core stereo multimode filter: LP, BP, HP and peak-pass pairs, shared Frequency and Resonance with negative resonance, independent Spread L/R, an exponential pre-filter Level VCA, two accent inputs, mono/stereo normalling, and ZDF state-variable cores with halfband oversampling (off, 2x or 4x).
 - Added Jumbleweave, a six-input/six-output voltage-controlled router: a 36-VCA matrix with Rotate and Blend macros, clean routing positions, polyphonic routing, and blue input-1 and green/red activity lights.
 - CV, V/oct, gate and hybrid inputs on every module now use the first channel of a polyphonic cable, following VCV's voltage standards; audio inputs still sum their channels.
 - Fixed a Reelweave link error in unoptimised builds.
 
-Patches saved with the first build of these three modules are converted on load where a setting changed meaning: Jumbleweave's Rotate direction (clockwise now moves input 1 to output 2), Quadfilterweave's Resonance and Level, and Spectraweave's In knob (its default is now 0, with no Even detune). Those patches still read Spectraweave arrays from the library folder. Spectraweave's panel is now 32 HP instead of 34 HP.
+Patches saved with the first build of these two modules are converted on load where a setting changed meaning: Jumbleweave's Rotate direction (clockwise now moves input 1 to output 2), and Quadfilterweave's Resonance and Level.
 
 ## 3.0.0
 

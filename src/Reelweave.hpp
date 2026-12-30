@@ -66,6 +66,7 @@ struct Reelweave : Module {
 		SPLICE_BUTTON_PARAM,
 		SHIFT_BUTTON_PARAM,
 		WILD_PARAM,
+		ORGANIZE_ATT_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {

@@ -53,6 +53,23 @@ struct MorphMap {
 		return s;
 	}
 
+	/** The lowest knob position with this many genes. */
+	static float knobForDensity(float n) {
+		if (std::fabs(n - 1.f) < 0.005f)
+			return seamless();
+		if (n >= 4.f)
+			return X(75.f);
+		float lo = 0.f, hi = X(75.f);
+		for (int i = 0; i < 40; ++i) {
+			const float x = 0.5f * (lo + hi);
+			if (density(x) < n)
+				lo = x;
+			else
+				hi = x;
+		}
+		return hi;
+	}
+
 	// Knob position of the seamless point (default).
 	static float seamless() {
 		return X(-105.f);

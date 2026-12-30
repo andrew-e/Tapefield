@@ -15,7 +15,7 @@ Rules for every engine:
 - Decisions are undone smoothly when Wild goes to zero, and depths follow `smooth`, so Wild CV does not click.
 - The Rack modules seed the fold from Rack's random source when they are created, so every instance takes its own path.
 
-`configWild()`, `wildAmount()` and `migrateWild()` in `src/plugin.hpp` give the seven modules the same knob, CV scaling and default. `migrateWild()` runs after `Module::paramsFromJson()` and sets Wild to zero when the patch or preset has no value for it.
+`configWild()`, `wildAmount()` and `migrateWild()` in `src/plugin.hpp` give the six modules the same knob, CV scaling and default. `migrateWild()` runs after `Module::paramsFromJson()` and sets Wild to zero when the patch or preset has no value for it.
 
 ## UI snapshots
 
@@ -23,7 +23,7 @@ Each module writes a small snapshot struct into one of two buffers and bumps a s
 
 ## Reelweave
 
-**Engine.** `TapeEngine` owns the transport, up to six gene voices (four audible plus fading-out voices), the clocked time-stretcher, recording and time-lag accumulation, the button-gesture state machine, the envelope follower and EOSG. The reel itself is a `ReelState`: a `ReelBuffer` (48 kHz stereo float, preallocated for 2.9 minutes) and a `SpliceMap` (up to 300 splices). The reel always runs at 48 kHz; playback and recording at other host rates use interpolated reads and an anti-aliased, decimated write.
+**Engine.** `TapeEngine` owns the transport, up to six gene voices (and ten more slots for voices that are fading out), the clocked time-stretcher, recording and time-lag accumulation, the button-gesture state machine, the envelope follower and EOSG. The reel itself is a `ReelState`: a `ReelBuffer` (48 kHz stereo float, preallocated for 2.9 minutes) and a `SpliceMap` (up to 300 splices). The reel always runs at 48 kHz; playback and recording at other host rates use interpolated reads and an anti-aliased, decimated write. Nothing jumps without a crossfade: the playhead leaves a fading copy of itself behind (`fadeOutPlayhead()`), a gene crossfades over the join of its splice (`readVoice()`), a displaced gene fades out in its own slot (`releaseVoice()`), and the step an edit may leave is eased out (`stepPending`).
 
 **Worker thread.** All file I/O and every edit that touches a whole reel run on a worker thread owned by the module: loading and saving WAVs, applying markers from the patch, clearing a reel, deleting a splice's audio, switching bank or folder slots. The worker builds a complete new `ReelState` and hands it to the audio thread through an atomic `pendingState` pointer.
 
@@ -47,20 +47,6 @@ Each module writes a small snapshot struct into one of two buffers and bumps a s
 
 `MimeoEngine` keeps one stereo circular buffer per channel with a power-of-two capacity and a masked integer write index; read positions are doubles, so precision does not degrade with run time. Zones are windows into that buffer. Two read heads per channel allow crossfaded Zone and tempo jumps; free Rate moves the active head smoothly. The read signal passes through the Color network (filters, saturation, optional grit), then the Smear allpass diffuser, then the feedback limiter and an anti-aliased tanh saturator before it is written back. Hold freezes the write index and loops a window behind it; Flip adds two crossfaded reverse heads.
 
-## Spectraweave
-
-**Engine.** `SpectralEngine` runs two `Side` processors and a shared FM bus. Each side has a core phase (Sine and Sub/CV, never modulated), separate Odd and Even bank phases (so Even can be detuned and synced on its own), a 128-harmonic spectrum `spec[]` interpolated per sample from a control-rate target, and the Live analyser. Control-rate work (Partials gains, analysis envelopes, array reads) runs every 16 samples.
-
-**Synthesis.** Each bank is summed with a Chebyshev recurrence stepping two harmonics at a time. Every harmonic is tapered as its peak instantaneous frequency, including FM deviation and sidebands, approaches Nyquist (full level below 0.42·fs, silent at 0.48·fs). FM is phase modulation of the banks by the other side's core (`FM_CYCLES` cycles of deviation at full index).
-
-**Sync.** Side B's banks restart at the sub-sample instant of Side A's bank wraps. The jump in value, slope and curvature at that instant is computed analytically (`bankSum`/`bankDerivative`) and corrected with windowed-sinc step, ramp and parabola residuals (`SyncCorrector`, Blackman-Harris window, 16 taps). This needs eight samples of look-ahead, so Odd/Even are delayed eight samples and Sine/Sub are delayed by the same amount through `DelayLine`.
-
-**Live analysis.** Each harmonic has a heterodyne (complex demodulation) channel: the input is multiplied by a quadrature oscillator at n·f_slide and low-passed by four one-poles; the magnitude drives an attack/release envelope. Focus sets the low-pass bandwidth (0.5× to 1.23× of f_slide) and the envelope times.
-
-**Arrays.** `SpectralArrayBank` holds a shared, read-only default array and a pool of 19 buffers per side. Slot pointers are atomics read by the audio thread without locks. The audio thread changes them (finished capture, clear) only with `try_lock`; the worker changes them (load) with `lock`. A replaced buffer is retired with the current sample epoch and is not reused until the audio thread has moved past it. A capture writes into a scratch buffer and is committed in one pointer swap, so playback never sees a half-written array. Every slot change bumps a per-slot version.
-
-**Rack module.** UI actions reach the audio thread through a lock-free command ring (`SpectraCommand`); the audio thread applies them at the top of `process()`. A module-owned worker thread does every file access: loading arrays in `onAdd` (from the patch storage folder, or from the library folder for new modules and older patches), and writing changed slots (version ≠ last saved version) about once a second. `onSave` writes synchronously, because Rack archives the patch folder right after it. `dataToJson` stores options only. Arrays are 128-channel 32-bit float WAVs (`WAVE_FORMAT_EXTENSIBLE`), written to a temporary file and renamed.
-
 ## Quadfilterweave
 
 `QuadPeakEngine` runs four TPT state-variable cores in two pairs: cores 0/1 for the left input and 2/3 for the right (the Rack module normals R to L). Frequency is shared; Spread L/R place each pair's peaks symmetrically, up to two octaves either side. Resonance maps to the SVF damping through two exponential segments, with zero resonance (Butterworth damping) at 9:00, negative resonance below it, and a level-dependent damping term so loud signals ring less. The input soft clip, the cores and the output soft clip all run inside the oversampled section (1×, 2× or 4×), with polyphase IIR halfband interpolators and decimators (eight allpass coefficients, transition 0.04·fs) between stages; switching the factor primes the new resamplers from the last values to avoid a click. Each output is the average of its pair's two cores; LP/BP/HP left outputs carry the average of both pairs when the matching right output is unpatched. The peak-pass output is `x + (1 − k)·bp` per core. The accent inputs use Schmitt triggers (1.5 V on, 1.0 V off): while high they shift their peaks up and lower the damping, and each rising edge starts a decaying sweep and a short ping into the cores.
@@ -77,5 +63,7 @@ Each module writes a small snapshot struct into one of two buffers and bumps a s
 - **Knob smoothing.** Each engine smooths knob values itself (Rack does not smooth Initialize, randomize or preset loads).
 
 ## Panels
+
+Modules with audio inputs, a Level or Mix control and a main output put them in one row under the title, left to right: In, Level, Mix (amount, CV), Out, with the jacks centred 22.5 mm from the top. The screen goes below that row and the other controls below the screen. A control reads knob, amount, CV. Keep a module's own arrangement where this does not fit, as with Quadfilterweave's four output pairs, Wobbleweave and Jumbleweave.
 
 Panels are original SVGs in `res/`. Labels are drawn with NanoVG in each widget's `PanelLabels`; displays read the UI snapshots described above. Screws are centred on the SVG's screw pads, 10 px from each edge.

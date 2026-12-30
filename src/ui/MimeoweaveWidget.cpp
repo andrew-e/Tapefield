@@ -30,41 +30,44 @@ struct PanelLabels : Widget {
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgFillColor(args.vg, nvgRGB(0xc8, 0xd6, 0xd6));
 		nvgFontSize(args.vg, mm2px(1.75f));
-		nvgText(args.vg, mm2px(8.f), mm2px(25.0f), "IN L", NULL);
-		nvgText(args.vg, mm2px(20.f), mm2px(25.0f), "IN R", NULL);
-		nvgText(args.vg, mm2px(63.f), mm2px(25.0f), "OUT L", NULL);
-		nvgText(args.vg, mm2px(75.f), mm2px(25.0f), "OUT R", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(25.0f), "MIX", NULL);
+		auto text = [&](float x, float y, const char* t) {
+			nvgText(args.vg, mm2px(x), mm2px(y), t, NULL);
+		};
+		text(9.f, 16.3f, "IN L");
+		text(21.f, 16.3f, "IN R");
+		text(37.f, 16.3f, "MIX");
+		text(63.5f, 16.3f, "OUT L");
+		text(75.f, 16.3f, "OUT R");
+		text(51.f, 50.4f, "DOPPLER");
+		text(63.5f, 50.4f, "TEMPO");
+		text(75.f, 50.4f, "RATE OUT");
 
 		nvgFillColor(args.vg, nvgRGB(0xe8, 0xc9, 0x7a));
 		nvgFontSize(args.vg, mm2px(2.1f));
-		nvgText(args.vg, mm2px(10.f), mm2px(39.0f), "REPEATS", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(39.0f), "SMEAR", NULL);
-		nvgText(args.vg, mm2px(70.f), mm2px(39.0f), "ZONE", NULL);
-		nvgText(args.vg, mm2px(25.f), mm2px(57.0f), "RATE", NULL);
-		nvgText(args.vg, mm2px(55.f), mm2px(57.0f), "COLOR", NULL);
-		nvgText(args.vg, mm2px(70.f), mm2px(57.0f), "WILD", NULL);
+		text(51.f, 32.f, "ZONE");
+		text(9.f, 50.2f, "RATE");
+		text(9.f, 67.2f, "REPEATS");
+		text(51.f, 67.2f, "COLOR");
+		text(9.f, 84.2f, "SMEAR");
+		text(51.f, 84.2f, "WILD");
+		text(9.f, 103.2f, "HOLD");
+		text(37.f, 103.2f, "FLIP");
+		text(66.f, 103.2f, "SKEW");
 
 		nvgFillColor(args.vg, nvgRGB(0x8f, 0xb8, 0xc8));
-		nvgFontSize(args.vg, mm2px(1.85f));
-		nvgText(args.vg, mm2px(18.f), mm2px(85.0f), "HOLD", NULL);
-		nvgText(args.vg, mm2px(40.f), mm2px(85.0f), "FLIP", NULL);
-		nvgText(args.vg, mm2px(62.f), mm2px(85.0f), "SKEW", NULL);
-		nvgFontSize(args.vg, mm2px(1.45f));
-		nvgText(args.vg, mm2px(47.f), mm2px(94.0f), "ZONE", NULL);
-		nvgText(args.vg, mm2px(60.f), mm2px(94.0f), "COLOR", NULL);
-		nvgText(args.vg, mm2px(73.f), mm2px(94.0f), "RATE", NULL);
-
-		nvgFillColor(args.vg, nvgRGB(0xc8, 0xd6, 0xd6));
-		nvgFontSize(args.vg, mm2px(1.5f));
-		const char* row1[] = {"MIX", "REP", "SMEAR", "ZONE", "COLOR", "RATE"};
-		float row1X[] = {8, 21, 34, 47, 60, 73};
-		for (int i = 0; i < 6; ++i)
-			nvgText(args.vg, mm2px(row1X[i]), mm2px(105.0f), row1[i], NULL);
-		const char* row2[] = {"DOPPLER", "HOLD", "FLIP", "TEMPO", "RATE OUT", "WILD"};
-		float row2X[] = {8, 21, 34, 47, 60, 73};
-		for (int i = 0; i < 6; ++i)
-			nvgText(args.vg, mm2px(row2X[i]), mm2px(118.0f), row2[i], NULL);
+		nvgFontSize(args.vg, mm2px(1.6f));
+		text(63.5f, 32.2f, "AMOUNT");
+		text(21.f, 50.4f, "AMOUNT");
+		text(63.5f, 67.4f, "AMOUNT");
+		text(48.5f, 16.3f, "CV");
+		text(75.f, 32.2f, "CV");
+		text(32.5f, 50.4f, "CV");
+		text(21.f, 67.4f, "CV");
+		text(75.f, 67.4f, "CV");
+		text(21.f, 84.4f, "CV");
+		text(63.5f, 84.4f, "CV");
+		text(20.5f, 103.4f, "GATE");
+		text(48.5f, 103.4f, "GATE");
 	}
 };
 
@@ -139,48 +142,51 @@ MimeoweaveWidget::MimeoweaveWidget(Mimeoweave* module) {
 	labels->setSize(box.size);
 	addChild(labels);
 
-	ZoneWindow* zoneWindow = createWidget<ZoneWindow>(P(5.f, 13.f));
+	// Every CV input sits beside the knob it moves, after its amount if it has one.
+	// In, Mix and Out across the top.
+	addInput(createInputCentered<PJ301MPort>(P(9, 22.5f), module, Mimeoweave::AUDIO_L_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(21, 22.5f), module, Mimeoweave::AUDIO_R_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(37, 22.5f), module, Mimeoweave::MIX_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(48.5f, 22.5f), module, Mimeoweave::MIX_CV_INPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(63.5f, 22.5f), module, Mimeoweave::AUDIO_L_OUTPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(75, 22.5f), module, Mimeoweave::AUDIO_R_OUTPUT));
+
+	// The zone display with everything that moves it.
+	ZoneWindow* zoneWindow = createWidget<ZoneWindow>(P(4.f, 32.f));
 	zoneWindow->module = module;
-	zoneWindow->setSize(mm2px(Vec(50.f, 9.f)));
+	zoneWindow->setSize(mm2px(Vec(39.f, 12.f)));
 	addChild(zoneWindow);
+	addParam(createParamCentered<RoundBlackKnob>(P(51, 38.8f), module, Mimeoweave::ZONE_PARAM));
+	addParam(createParamCentered<Trimpot>(P(63.5f, 38.8f), module, Mimeoweave::ATT_ZONE_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(75, 38.8f), module, Mimeoweave::ZONE_CV_INPUT));
 
-	addInput(createInputCentered<PJ301MPort>(P(8, 30), module, Mimeoweave::AUDIO_L_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(20, 30), module, Mimeoweave::AUDIO_R_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(63, 30), module, Mimeoweave::AUDIO_L_OUTPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(75, 30), module, Mimeoweave::AUDIO_R_OUTPUT));
-	addParam(createParamCentered<RoundBlackKnob>(P(40, 30), module, Mimeoweave::MIX_PARAM));
+	// Rate, and the jacks that go with it.
+	addParam(createParamCentered<RoundBlackKnob>(P(9, 57), module, Mimeoweave::RATE_PARAM));
+	addParam(createParamCentered<Trimpot>(P(21, 57), module, Mimeoweave::ATT_RATE_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(32.5f, 57), module, Mimeoweave::RATE_CV_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(51, 57), module, Mimeoweave::MICRO_RATE_INPUT));
+	addInput(createInputCentered<PJ301MPort>(P(63.5f, 57), module, Mimeoweave::TEMPO_INPUT));
+	addOutput(createOutputCentered<PJ301MPort>(P(75, 57), module, Mimeoweave::RATE_OUTPUT));
 
-	addParam(createParamCentered<RoundBlackKnob>(P(10, 46), module, Mimeoweave::REPEATS_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(40, 46), module, Mimeoweave::HALO_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(70, 46), module, Mimeoweave::ZONE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(25, 64), module, Mimeoweave::RATE_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(55, 64), module, Mimeoweave::COLOR_PARAM));
-	addParam(createParamCentered<RoundBlackKnob>(P(70, 64), module, Mimeoweave::WILD_PARAM));
+	addParam(createParamCentered<RoundBlackKnob>(P(9, 74), module, Mimeoweave::REPEATS_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(21, 74), module, Mimeoweave::REPEATS_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(51, 74), module, Mimeoweave::COLOR_PARAM));
+	addParam(createParamCentered<Trimpot>(P(63.5f, 74), module, Mimeoweave::ATT_COLOR_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(75, 74), module, Mimeoweave::COLOR_CV_INPUT));
 
-	addParam(createParamCentered<VCVButton>(P(18, 80), module, Mimeoweave::HOLD_PARAM));
-	addParam(createParamCentered<VCVButton>(P(40, 80), module, Mimeoweave::FLIP_PARAM));
-	addParam(createParamCentered<VCVButton>(P(62, 80), module, Mimeoweave::SKEW_PARAM));
-	addChild(createLightCentered<SmallLight<BlueLight>>(P(18, 76), module, Mimeoweave::HOLD_LIGHT));
-	addChild(createLightCentered<SmallLight<YellowLight>>(P(40, 76), module, Mimeoweave::FLIP_LIGHT));
-	addChild(createLightCentered<SmallLight<GreenLight>>(P(62, 76), module, Mimeoweave::SKEW_LIGHT));
+	addParam(createParamCentered<RoundBlackKnob>(P(9, 91), module, Mimeoweave::HALO_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(21, 91), module, Mimeoweave::HALO_CV_INPUT));
+	addParam(createParamCentered<RoundBlackKnob>(P(51, 91), module, Mimeoweave::WILD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(63.5f, 91), module, Mimeoweave::WILD_CV_INPUT));
 
-	addParam(createParamCentered<Trimpot>(P(47, 90), module, Mimeoweave::ATT_ZONE_PARAM));
-	addParam(createParamCentered<Trimpot>(P(60, 90), module, Mimeoweave::ATT_COLOR_PARAM));
-	addParam(createParamCentered<Trimpot>(P(73, 90), module, Mimeoweave::ATT_RATE_PARAM));
-
-	addInput(createInputCentered<PJ301MPort>(P(8, 100), module, Mimeoweave::MIX_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(21, 100), module, Mimeoweave::REPEATS_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(34, 100), module, Mimeoweave::HALO_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(47, 100), module, Mimeoweave::ZONE_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(60, 100), module, Mimeoweave::COLOR_CV_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(73, 100), module, Mimeoweave::RATE_CV_INPUT));
-
-	addInput(createInputCentered<PJ301MPort>(P(8, 113), module, Mimeoweave::MICRO_RATE_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(21, 113), module, Mimeoweave::HOLD_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(34, 113), module, Mimeoweave::FLIP_INPUT));
-	addInput(createInputCentered<PJ301MPort>(P(47, 113), module, Mimeoweave::TEMPO_INPUT));
-	addOutput(createOutputCentered<PJ301MPort>(P(60, 113), module, Mimeoweave::RATE_OUTPUT));
-	addInput(createInputCentered<PJ301MPort>(P(73, 113), module, Mimeoweave::WILD_CV_INPUT));
+	addParam(createParamCentered<VCVButton>(P(9, 110), module, Mimeoweave::HOLD_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(20.5f, 110), module, Mimeoweave::HOLD_INPUT));
+	addParam(createParamCentered<VCVButton>(P(37, 110), module, Mimeoweave::FLIP_PARAM));
+	addInput(createInputCentered<PJ301MPort>(P(48.5f, 110), module, Mimeoweave::FLIP_INPUT));
+	addParam(createParamCentered<VCVButton>(P(66, 110), module, Mimeoweave::SKEW_PARAM));
+	addChild(createLightCentered<SmallLight<BlueLight>>(P(9, 116), module, Mimeoweave::HOLD_LIGHT));
+	addChild(createLightCentered<SmallLight<YellowLight>>(P(37, 116), module, Mimeoweave::FLIP_LIGHT));
+	addChild(createLightCentered<SmallLight<GreenLight>>(P(66, 116), module, Mimeoweave::SKEW_LIGHT));
 
 	// 18 HP: the control layout is centred in a wider panel than the original 16 HP draft.
 	const float offset = mm2px(5.08f);
