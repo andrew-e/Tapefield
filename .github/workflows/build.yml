@@ -41,6 +41,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
+          # Not UCRT64: Rack is built against msvcrt, and the plugin has to match it.
           msystem: MINGW64
           update: true
           install: >-
@@ -48,8 +49,8 @@ jobs:
             tar
             unzip
             zstd
+            jq
             mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-jq
 
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
