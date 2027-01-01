@@ -16,8 +16,8 @@ Vec P(float x, float y) {
 }
 
 // Panel layout (mm). In, S.O.S. (the input/loop mix) and Out across the top, then
-// the tape. Gene/Slide/Organize on the left, the transport in the middle, and
-// Morph/Wild and the control outputs on the right.
+// the tape. Gene/Slide/Select on the left, the transport in the middle, and
+// Overlap/Wild and the control outputs on the right.
 namespace L {
 const float TOP = 22.5f;
 const Vec IN_L(9, TOP), IN_R(20.5f, TOP), SOS(56, TOP), SOS_CV(67.5f, TOP), OUT_L(101.5f, TOP), OUT_R(113, TOP);
@@ -57,9 +57,9 @@ struct PanelLabels : Widget {
 		nvgFontSize(vg, mm2px(2.5f));
 		label(vg, L::GENE.x, L::GENE.y - 10.4f, "GENE");
 		label(vg, L::SLIDE.x, L::SLIDE.y - 10.4f, "SLIDE");
-		label(vg, L::ORGANIZE.x, L::ORGANIZE.y - 10.4f, "ORGANIZE");
-		label(vg, L::VARI.x, L::VARI.y - 11.4f, "VARI-SPEED");
-		label(vg, L::MORPH.x, L::MORPH.y - 10.4f, "MORPH");
+		label(vg, L::ORGANIZE.x, L::ORGANIZE.y - 10.4f, "SELECT");
+		label(vg, L::VARI.x, L::VARI.y - 11.4f, "SPEED");
+		label(vg, L::MORPH.x, L::MORPH.y - 10.4f, "OVERLAP");
 		label(vg, L::WILD.x, L::WILD.y - 10.4f, "WILD");
 		nvgFontSize(vg, mm2px(2.1f));
 		label(vg, L::REC.x, L::REC.y - 4.4f, "REC");
@@ -89,7 +89,7 @@ struct PanelLabels : Widget {
 		label(vg, L::OUT_L.x, L::TOP - 6.2f, "OUT L");
 		label(vg, L::OUT_R.x, L::TOP - 6.2f, "OUT R");
 		label(vg, L::CV_OUT.x, L::CV_OUT.y - 5.8f, "CV OUT");
-		label(vg, L::EOSG.x, L::EOSG.y - 5.8f, "EOSG");
+		label(vg, L::EOSG.x, L::EOSG.y - 5.8f, "END");
 	}
 };
 

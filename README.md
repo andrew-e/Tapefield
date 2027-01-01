@@ -8,7 +8,7 @@ The code for this plugin was written with AI assistance.
 
 ## Modules
 
-- **Reelweave** — stereo tape and microsound instrument. A 2.9-minute reel with up to 300 splices, looping genes, vari-speed, morphing overlap, clocked time-stretch and sound-on-sound recording.
+- **Reelweave** — stereo tape and microsound instrument. A 2.9-minute reel with up to 300 splices, looping genes, variable speed, adjustable overlap, clocked time-stretch and sound-on-sound recording.
 - **Plexweave** — stereo feedback-network texturizer. One control, Weave, morphs the same network from a dense reverb through clustered echoes to a single repeat.
 - **Wobbleweave** — chaotic random-voltage system. A clock, sample-and-hold, lag, phase-locked oscillator and burst generator that feed each other, with three CV outputs, two gate outputs and three audio outputs.
 - **Mimeoweave** — stereo multi-zone repeater. One long delay memory read through eight nested Zones, with a morphing Color filter, Smear diffusion, Hold, Flip, Skew, Ping Pong and tempo sync.
@@ -29,8 +29,8 @@ Every module has a **Wild** knob with a CV input. It lets the module take decisi
 2. Press **REC**, let it record a few seconds, and press **REC** again.
 3. Turn **S.O.S.** fully clockwise to hear only the reel.
 4. Turn **Gene** up to loop a short window, then move **Slide** to choose where it plays.
-5. Turn **Morph** past 11:00 for overlapping copies, and patch a clock into **Clock** for gene stepping or time-stretch.
-6. Press **SPLICE** a few times while it plays, then turn **Organize** to move between splices.
+5. Turn **Overlap** past 11:00 for overlapping copies, and patch a clock into **Clock** for gene stepping or time-stretch.
+6. Press **SPLICE** a few times while it plays, then turn **Select** to move between splices.
 
 ### Plexweave
 

@@ -9,8 +9,8 @@
   "authorEmail": "",
   "authorUrl": "",
   "pluginUrl": "",
-  "manualUrl": "",
-  "sourceUrl": "",
+  "manualUrl": "https://github.com/andrew-e/Tapefield/blob/main/docs/Tapefield-Manual.pdf",
+  "sourceUrl": "https://github.com/andrew-e/Tapefield",
   "donateUrl": "",
   "changelogUrl": "",
   "minRackVersion": "2.4.0",
@@ -18,7 +18,7 @@
     {
       "slug": "Reelweave",
       "name": "Reelweave",
-      "description": "Stereo tape and microsound instrument with splices, looping genes, vari-speed, morphing overlap and clocked time-stretch",
+      "description": "Stereo tape and microsound instrument with splices, looping genes, variable speed, adjustable overlap and clocked time-stretch",
       "keywords": "tape granular sampler looper splice reel microsound varispeed time-stretch",
       "tags": [
         "Sampler",

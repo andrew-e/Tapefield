@@ -117,14 +117,14 @@ Reelweave::Reelweave() {
 
 	configParam(SOS_PARAM, 0.f, 1.f, 1.f, "Sound on sound (live -> reel)", "%", 0.f, 100.f);
 	configParam(GENE_PARAM, 0.f, 1.f, 0.f, "Gene size");
-	configParam<VariQuantity>(VARI_PARAM, 0.f, 1.f, VariSpeedMap::unityForward(), "Vari-speed");
-	configParam<MorphQuantity>(MORPH_PARAM, 0.f, 1.f, MorphMap::seamless(), "Morph");
+	configParam<VariQuantity>(VARI_PARAM, 0.f, 1.f, VariSpeedMap::unityForward(), "Speed");
+	configParam<MorphQuantity>(MORPH_PARAM, 0.f, 1.f, MorphMap::seamless(), "Overlap");
 	configParam(SLIDE_PARAM, 0.f, 1.f, 0.f, "Slide", "%", 0.f, 100.f);
-	configParam<OrganizeQuantity>(ORGANIZE_PARAM, 0.f, 1.f, 0.f, "Organize");
+	configParam<OrganizeQuantity>(ORGANIZE_PARAM, 0.f, 1.f, 0.f, "Select");
 	configParam(GENE_ATT_PARAM, -1.f, 1.f, 0.f, "Gene CV amount", "%", 0.f, 100.f);
-	configParam(VARI_ATT_PARAM, -1.f, 1.f, 0.f, "Vari-speed CV amount", "%", 0.f, 100.f);
+	configParam(VARI_ATT_PARAM, -1.f, 1.f, 0.f, "Speed CV amount", "%", 0.f, 100.f);
 	configParam(SLIDE_ATT_PARAM, -1.f, 1.f, 0.f, "Slide CV amount", "%", 0.f, 100.f);
-	configParam(ORGANIZE_ATT_PARAM, -1.f, 1.f, 1.f, "Organize CV amount", "%", 0.f, 100.f);
+	configParam(ORGANIZE_ATT_PARAM, -1.f, 1.f, 1.f, "Select CV amount", "%", 0.f, 100.f);
 	configButton(REC_BUTTON_PARAM, "Record");
 	configButton(SPLICE_BUTTON_PARAM, "Splice");
 	configButton(SHIFT_BUTTON_PARAM, "Shift");
@@ -133,10 +133,10 @@ Reelweave::Reelweave() {
 	configInput(AUDIO_R_INPUT, "Audio right");
 	configInput(SOS_CV_INPUT, "Sound on sound CV (0-8 V)");
 	configInput(GENE_CV_INPUT, "Gene size CV (0-8 V)");
-	configInput(VARI_CV_INPUT, "Vari-speed CV (+-4 V)");
-	configInput(MORPH_CV_INPUT, "Morph CV (0-5 V)");
+	configInput(VARI_CV_INPUT, "Speed CV (+-4 V)");
+	configInput(MORPH_CV_INPUT, "Overlap CV (0-5 V)");
 	configInput(SLIDE_CV_INPUT, "Slide CV (0-8 V)");
-	configInput(ORGANIZE_CV_INPUT, "Organize CV (0-5 V)");
+	configInput(ORGANIZE_CV_INPUT, "Select CV (0-5 V)");
 	configInput(CLOCK_INPUT, "Clock");
 	configInput(PLAY_INPUT, "Play gate (normalled high)");
 	configInput(REC_INPUT, "Record gate");

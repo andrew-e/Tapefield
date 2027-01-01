@@ -27,7 +27,7 @@ Useful options:
 - `--vari 0` — full counterclockwise (2x reverse)
 - `--vari 0.52` — just past the stop: very slow forward (about -26 semitones)
 - `--clock-hz 5` — clocked playback/time-stretch
-- `--organize-end 1` — ramp Organize for splice-transition tests
+- `--organize-end 1` — ramp Select for splice-transition tests
 - `--live-hz 440 --live-level 0.35` — add a live input for SOS tests
 
 ## Quadfilterweave

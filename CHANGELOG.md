@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — first public release
 
+- Reelweave: four controls have plainer names: Vari-Speed is now **Speed**, Morph **Overlap**, Organize **Select** and EOSG **END**. Only the names changed, so saved patches and presets sound the same. The right-click menu keeps its wording.
 - Every module has a new **Wild** knob with a CV input (10 V = full range). It lets the module take decisions chosen by what it has just played, so two nearly identical performances go different ways:
   - Reelweave: where the next gene, pass or Play trigger starts.
   - Plexweave: strong hits deal out the path lengths again and stretch the space.
@@ -21,8 +22,8 @@
   - Reelweave: In, S.O.S. and Out are above the tape. The Rec, Splice and Shift gate inputs are under their buttons.
   - Quadfilterweave: In and Level are at the top, in line with the LP outputs. The other outputs stay in pairs down the right side.
   - Jumbleweave: each knob comes first, then its amount, then its CV, as on the other modules.
-- Typing a value into a knob's right-click field now works on every knob, in the units the knob shows. It used to fail on knobs with words in their readout: Reelweave's Vari-Speed, Morph and Organize; Mimeoweave's Zone and Rate; Quadfilterweave's Level, Resonance and Spread; and Jumbleweave's Rotate. On those knobs you can also type a unit (`-12 st`, `0.75 s`, `2k`), `stop`, `reverse`, `seamless` or `off` where they apply, or a percentage of the knob's travel (`50%`).
-- Reelweave: Organize CV has an amount knob. It starts at 100 %, which is how the input always worked, so older patches sound the same.
+- Typing a value into a knob's right-click field now works on every knob, in the units the knob shows. It used to fail on knobs with words in their readout: Reelweave's Speed, Overlap and Select; Mimeoweave's Zone and Rate; Quadfilterweave's Level, Resonance and Spread; and Jumbleweave's Rotate. On those knobs you can also type a unit (`-12 st`, `0.75 s`, `2k`), `stop`, `reverse`, `seamless` or `off` where they apply, or a percentage of the knob's travel (`50%`).
+- Reelweave: Select CV has an amount knob. It starts at 100 %, which is how the input always worked, so older patches sound the same.
 - Mimeoweave: Color no longer makes the repeats howl. Around noon and near fully clockwise its filter used to raise high frequencies on every repeat, so they built up into a whistle at 3 to 4 kHz or 9 kHz with Repeats as low as 11:00. Now nothing builds up before Repeats reaches about 2:00, at any Color. **Patches with Color in those areas sound softer and their repeats fade sooner.**
 - New modules and **Initialize** start with Wild at 25 %. Patches and presets saved before this version load with Wild at zero and sound the same. The Init presets have Wild at 25 %.
 - Reelweave: Clock and Play are in the centre column. The labels above the large knobs are no longer partly covered.
@@ -30,7 +31,7 @@
 - Reelweave: fixed clicks with Play while the whole splice is looping: one when it stops, one when it starts again, and one when a restart lands on the join of the loop.
 - Plexweave: the network drawing and the level meters no longer run past the bottom of the screen.
 
-## 2.0.0 — product release 1.0.0
+## 2.0.0 test build — product release 1.0.0
 
 Rack requires the manifest major version to match Rack's major version, so the
 manifest is `2.0.0` while the product release is called 1.0.0. The previous

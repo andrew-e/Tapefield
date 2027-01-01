@@ -10,7 +10,7 @@ Open `Reelweave-Playground.vcv` in VCV Rack 2.
 2. Press **REC** on Reelweave and let the sequenced texture record for a few seconds.
 3. Press **REC** again to stop.
 4. Turn **SOS** clockwise to hear the recorded loop.
-5. Try **VARI-SPEED**, **GENE**, **SLIDE**, **MORPH** and **ORGANIZE**.
+5. Try **SPEED**, **GENE**, **SLIDE**, **OVERLAP** and **SELECT**.
 
 ## What is patched
 
@@ -28,12 +28,12 @@ The source is deliberately more complex than a single oscillator:
 
 ## Things to try
 
-- **Classic loop:** Gene full counterclockwise, Morph around 8:30, Vari-Speed at 2:30, SOS fully clockwise.
-- **Reverse tape:** move Vari-Speed to 9:30 for unity reverse; further counterclockwise plays faster in reverse.
-- **Grain cloud:** raise Gene and Morph.
-- **Clocked time-stretch:** raise Gene, set Morph above 11:00, and let LFO 1 clock Reelweave. The display should show `STRETCH`.
-- **Splices:** press SPLICE a few times while the loop plays, then turn ORGANIZE.
-- **Reel Mode:** hold SPLICE and press REC. Turn ORGANIZE to browse the bank. Load WAVs from the right-click menu to fill it.
+- **Classic loop:** Gene full counterclockwise, Overlap around 8:30, Speed at 2:30, SOS fully clockwise.
+- **Reverse tape:** move Speed to 9:30 for unity reverse; further counterclockwise plays faster in reverse.
+- **Grain cloud:** raise Gene and Overlap.
+- **Clocked time-stretch:** raise Gene, set Overlap above 11:00, and let LFO 1 clock Reelweave. The display should show `STRETCH`.
+- **Splices:** press SPLICE a few times while the loop plays, then turn SELECT.
+- **Reel Mode:** hold SPLICE and press REC. Turn SELECT to browse the bank. Load WAVs from the right-click menu to fill it.
 - **Different source:** turn the VCF cutoff and resonance, change the ADSR decay/release, or adjust the two mixer levels.
 
 ## Notes
@@ -120,7 +120,7 @@ Modulation:
 - Wobbleweave **Wobble CV** → Mimeoweave Rate CV
 - Wobbleweave **Clock** → Reelweave Clock
 
-Reelweave starts empty. Press **REC** to capture the Elements phrase, then adjust SOS, Gene, Vari-Speed, and Morph. Plexweave and Mimeoweave are immediately active.
+Reelweave starts empty. Press **REC** to capture the Elements phrase, then adjust SOS, Gene, Speed, and Overlap. Plexweave and Mimeoweave are immediately active.
 
 ## Example patches
 

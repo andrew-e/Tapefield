@@ -19,23 +19,23 @@ Open questions: every amount below was set by measurement (how far apart two nea
 
 | What | Where | Current value |
 |---|---|---|
-| Vari-Speed taper: dead zone, unity angle, ranges | `src/dsp/VariSpeedMap.hpp` | stop ±2°, unity ±75°, −26 semitones next to the stop, +12 at the ends |
+| Speed taper: dead zone, unity angle, ranges | `src/dsp/VariSpeedMap.hpp` | stop ±2°, unity ±75°, −26 semitones next to the stop, +12 at the ends |
 | Gene length range | `src/dsp/GeneSizeMap.hpp` | whole splice → 12 s (first 3 % of travel) → 0.5 ms, exponential |
-| Morph landmarks and pan/pitch ramps | `src/dsp/MorphMap.hpp` | gap 0.8× at full CCW, seamless −108°…−102°, 2× −30°, 3× +30°, 4× +75° |
+| Overlap landmarks and pan/pitch ramps | `src/dsp/MorphMap.hpp` | gap 0.8× at full CCW, seamless −108°…−102°, 2× −30°, 3× +30°, 4× +75° |
 | Chord ratios | `TapeOptions::mcr` in `src/dsp/TapeEngine.hpp` | 2, 3, 4 |
 | Seam crossfade, also used for every jump | `fadeSeconds` in `TapeEngine.hpp`, menu in the widget | 4 ms |
 | Slide on a looping splice | `SLIDE_HOP_FRAMES`, `SLIDE_HOP_SECONDS` in `src/dsp/TapeEngine.cpp` | hops of 10 ms or more (5 % of a short splice), at most one every 20 ms |
 | Genes at once | `MAX_VOICES`, `VOICE_SLOTS` in `TapeEngine.hpp` | 6, and 10 more that are fading out |
 | Output limit | `softLimit()` in `src/dsp/TapeEngine.cpp` | clean to 8 V, rounded off towards 10 V |
 | CV Out envelope | `src/dsp/EnvelopeFollower.hpp` | 5 ms attack, 120 ms release; 0–8 V |
-| EOSG pulse | `EOSG_SECONDS` in `src/dsp/TapeEngine.cpp` | 8 ms |
+| END pulse | `EOSG_SECONDS` in `src/dsp/TapeEngine.cpp` | 8 ms |
 | Input gain steps | `Reelweave::inputGainDb()` | −3, 0, +6, +12 dB |
 | Time-stretch clock window | `TapeEngine::process()` | 1/18 s to 3.5 s |
 | Wild memory | `WILD_MEMORY_SECONDS`, `WILD_MEMORY_GAIN` in `src/dsp/TapeEngine.cpp` | 50 ms, 37 per 5 V |
 | Wild gene start | `wildAnchor()` | up to Wild × splice length after Slide |
 | Wild passes (whole splice) | `wildPass()` | chance = Wild; start up to Wild × splice late; length unchanged |
 
-Open questions: the exact shape of the reverse half of Vari-Speed, the gap length at full CCW Morph, and whether pan width should start before three copies.
+Open questions: the exact shape of the reverse half of Speed, the gap length at full CCW Overlap, and whether pan width should start before three copies.
 
 ## Plexweave
 

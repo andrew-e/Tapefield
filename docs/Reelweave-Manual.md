@@ -6,9 +6,9 @@ Reelweave is a stereo tape and microsound instrument. It records into a 2.9-minu
 
 - **Top row:** audio in, S.O.S. with its CV input, and audio out.
 - **Below it:** the display, with the reel, splice markers, playhead and gene window.
-- **Left column:** Gene, Slide and Organize, with their amount knobs and CV inputs beside them.
-- **Centre:** Vari-Speed with its amount knob and CV input, the REC, SPLICE and SHIFT buttons with their gate inputs under them, then Clock and Play.
-- **Right column:** Morph and Wild with their CV inputs, then CV Out and EOSG.
+- **Left column:** Gene, Slide and Select, with their amount knobs and CV inputs beside them.
+- **Centre:** Speed with its amount knob and CV input, the REC, SPLICE and SHIFT buttons with their gate inputs under them, then Clock and Play.
+- **Right column:** Overlap and Wild with their CV inputs, then CV Out and END.
 
 ## Controls
 
@@ -33,7 +33,7 @@ Sets the length of the playback window, measured in time rather than samples.
 
 Sets where in the splice the gene starts, and where playback restarts after a Play edge. Moving Slide while a whole splice loops scrubs through it in short crossfaded hops, at the same pitch. Slide CV is 0–8 V with a bipolar amount knob.
 
-### Vari-Speed
+### Speed
 
 Playback speed and direction. It changes pitch only; recording always runs at normal speed.
 
@@ -42,9 +42,9 @@ Playback speed and direction. It changes pitch only; recording always runs at no
 - Between the centre and unity: slower, down to about 26 semitones below unity next to the stop.
 - Beyond unity: faster, up to an octave above at either end, so full counterclockwise is fast reverse.
 - To set an exact speed, right-click the knob and type it: `1` is normal speed, `-1` normal speed backwards, `0.5` half speed, `-12 st` an octave down and `stop` a stopped tape.
-- Vari-Speed CV is ±4 V for the full sweep, with a bipolar amount knob. The **Options** menu offers a 1 V/oct CV response and a forward-only taper.
+- Speed CV is ±4 V for the full sweep, with a bipolar amount knob. The **Options** menu offers a 1 V/oct CV response and a forward-only taper.
 
-### Morph
+### Overlap
 
 Spacing and overlap of genes.
 
@@ -56,11 +56,11 @@ Spacing and overlap of genes.
 | About 1:00 | Three copies, with random panning |
 | About 2:30 and above | Four copies; extra copies are randomly pitched by the chord ratios |
 
-Morph CV is 0–5 V. The chord ratios default to 2, 3 and 4 (octave, octave and a fifth, two octaves) and can be changed in the **Options** menu; negative ratios play that copy in reverse.
+Overlap CV is 0–5 V. The chord ratios default to 2, 3 and 4 (octave, octave and a fifth, two octaves) and can be changed in the **Options** menu; negative ratios play that copy in reverse.
 
-### Organize
+### Select
 
-Chooses the next splice. The splices are spread evenly across the knob and the 0–5 V CV. The bipolar amount knob beside the CV input starts at 100 %; turn it down to keep a sequence within a few splices of the knob, or left of centre to turn it upside down. By default the change happens at the end of the current gene; the **Options** menu can make it immediate. Organize always takes priority over SHIFT.
+Chooses the next splice. The splices are spread evenly across the knob and the 0–5 V CV. The bipolar amount knob beside the CV input starts at 100 %; turn it down to keep a sequence within a few splices of the knob, or left of centre to turn it upside down. By default the change happens at the end of the current gene; the **Options** menu can make it immediate. Select always takes priority over SHIFT.
 
 ### Wild
 
@@ -104,7 +104,7 @@ Deletes are locked while recording, while a reel is loading or saving, and while
 | Rec, Splice, Shift | Gate versions of the buttons (1.0/2.5 V thresholds). Splice with SHIFT held deletes the next marker. |
 | Out L / Out R | Stereo output. |
 | CV Out | 0–8 V. The average energy of the output (about 7.5 V for a full-level sine), or a ramp across each gene. |
-| EOSG | 10 V gate at the end of every gene or splice. |
+| END | 10 V gate at the end of every gene or splice. |
 
 ## Recording
 
@@ -116,21 +116,23 @@ Deletes are locked while recording, while a reel is loading or saving, and while
 ## Clock and time-stretch
 
 - With Gene below the full splice, each clock pulse launches the next gene immediately.
-- With Morph below about 11:00, the clock steps through genes in order.
-- Above about 11:00, the clock drives time-stretch. Each pulse advances the source by one gene, and the clock period sets the time between genes, so faster clocks compress time and slower clocks stretch it. Vari-Speed becomes a pure pitch control. The clock must be between about 18 Hz and one pulse every 3.5 seconds.
+- With Overlap below about 11:00, the clock steps through genes in order.
+- Above about 11:00, the clock drives time-stretch. Each pulse advances the source by one gene, and the clock period sets the time between genes, so faster clocks compress time and slower clocks stretch it. Speed becomes a pure pitch control. The clock must be between about 18 Hz and one pulse every 3.5 seconds.
 - The display shows `STRETCH` and the stretch factor while time-stretch is active.
 
 ## Reels, banks and folders
 
 Reelweave reads and writes 48 kHz, 32-bit float stereo WAV files. Splice markers are stored as standard WAV cue points, so they can be edited in most audio editors. Other sample rates and bit depths are converted on load.
 
-**Reel bank.** Loading a WAV from the context menu adds it to a bank of up to 32 reels. Hold SPLICE and press REC to enter Reel Mode: Organize browses the bank, and the last slot is **NEW REEL**. Release on a slot to keep it; releasing on NEW REEL creates an empty reel. In Reel Mode, SHIFT + REC deletes the selected reel from the bank. The **Reel bank** menu does the same things by name.
+**Reel bank.** Loading a WAV from the context menu adds it to a bank of up to 32 reels. Hold SPLICE and press REC to enter Reel Mode: Select browses the bank, and the last slot is **NEW REEL**. Release on a slot to keep it; releasing on NEW REEL creates an empty reel. In Reel Mode, SHIFT + REC deletes the selected reel from the bank. The **Reel bank** menu does the same things by name.
 
 **Patch storage.** By default the active reel is embedded in the patch and its markers and selected splice are restored on load. For large reels, turn off **Embed reel in patch** to store only a file reference. Unsaved bank reels are kept in the patch folder rather than lost.
 
 **Reel folder.** **Reel folder → Use reel folder…** turns a folder into the bank. The folder holds up to 32 reels named `mg1.wav` … `mg9.wav`, `mga.wav` … `mgw.wav`, plus an optional `options.txt`. In folder mode reels are saved back to their files automatically, a deleted reel is kept as a `.deleted` backup, and **Write options.txt** saves the current options to the folder.
 
 ## Context menu
+
+The menu uses other words for some controls: Vari-Speed is Speed, Organize is Select and Morph is Overlap.
 
 - **Reel** — load, save as WAV, clear, embed in patch, reel folder, reel bank.
 - **Input gain** — Low (−3 dB), Modular (0 dB, default), Medium (+6 dB), High (+12 dB).
